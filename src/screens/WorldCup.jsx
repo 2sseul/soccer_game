@@ -3,6 +3,8 @@ import MatchDetail from '../components/MatchDetail.jsx';
 import TeamView from '../components/TeamView.jsx';
 import { BracketView, GroupsView } from '../components/WcViews.jsx';
 import { Ovr, TopBar } from '../components/ui.jsx';
+import Burst from '../components/Burst.jsx';
+import { sfx } from '../sfx.js';
 import { ratings } from '../game/sim.js';
 import {
   archive, currentStage, GROUP_NAMES, nextMatch, playAll, playNext, playStage, STAGE_NAME,
@@ -16,8 +18,15 @@ export default function WorldCup({ state, update, go }) {
   const no = state.history.length + 1;
 
   const run = (fn, openPlayed) => {
+    sfx.unlock();
     const played = fn(wc); // 랜덤은 상태 업데이트 바깥에서
     update((s) => ({ ...s, wc: played }));
+    if (played.done) sfx.fanfare();
+    else if (openPlayed && next) {
+      const r = played.matches.find((m) => m.id === next.id).result;
+      if (r.ga + r.gb > 0) sfx.goal();
+      else sfx.whistle();
+    } else sfx.whistle();
     if (openPlayed && next) setDetail(played.matches.find((m) => m.id === next.id));
     if (currentStage(played) !== 'group' || played.done) setTab('ko');
   };
@@ -88,6 +97,9 @@ function Champion({ wc, onFinish }) {
   const champ = wc.teams[wc.champion];
   return (
     <section className="champion">
+      <div className="burst-anchor burst-anchor-center">
+        <Burst big />
+      </div>
       <div className="trophy">🏆</div>
       <div className="champ-label">우승</div>
       <div className="champ-name">{champ.name}</div>

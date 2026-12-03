@@ -5,6 +5,7 @@ import { SERVERS, TEAM_COUNT } from '../game/store.js';
 import { autoDraftClub, clubKey } from '../game/club.js';
 import { autoDraft, teamOvr } from '../game/draft.js';
 import { loadAllLeagues } from '../game/data.js';
+import { getFx, setFx } from '../sfx.js';
 import { createWorldCup, currentStage, STAGE_NAME } from '../game/worldcup.js';
 
 export default function Home({ state, update, reset, go, server, leaveServer }) {
@@ -120,6 +121,11 @@ export default function Home({ state, update, reset, go, server, leaveServer }) 
 
 function Settings({ state, update, reset, isClub, onClose }) {
   const [confirmReset, setConfirmReset] = useState(false);
+  const [fx, setFxState] = useState(getFx());
+  const toggleFx = (k) => {
+    setFx({ [k]: !fx[k] });
+    setFxState(getFx());
+  };
   const [filling, setFilling] = useState('');
   const remaining = TEAM_COUNT - state.teams.length;
 
@@ -156,6 +162,24 @@ function Settings({ state, update, reset, isClub, onClose }) {
   return (
     <Modal title="설정" onClose={filling ? undefined : onClose}>
       <div className="settings">
+        <div className="setting-item">
+          <div>
+            <b>효과음</b>
+            <p className="muted">돌리기, 배치, 골, 우승 효과음</p>
+          </div>
+          <button className={`btn ${fx.sound ? 'btn-blue' : 'btn-ghost'}`} onClick={() => toggleFx('sound')}>
+            {fx.sound ? '켜짐' : '꺼짐'}
+          </button>
+        </div>
+        <div className="setting-item">
+          <div>
+            <b>진동</b>
+            <p className="muted">결과가 나올 때 진동 (안드로이드)</p>
+          </div>
+          <button className={`btn ${fx.vibe ? 'btn-blue' : 'btn-ghost'}`} onClick={() => toggleFx('vibe')}>
+            {fx.vibe ? '켜짐' : '꺼짐'}
+          </button>
+        </div>
         <div className="setting-item">
           <div>
             <b>남은 팀 자동 생성</b>

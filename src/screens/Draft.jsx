@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Pitch from '../components/Pitch.jsx';
 import Reel from '../components/Reel.jsx';
 import PlayerPhoto from '../components/PlayerPhoto.jsx';
+import Burst from '../components/Burst.jsx';
+import { getFx, onFxChange, setFx, sfx } from '../sfx.js';
 import { Ovr, PosChips, TopBar } from '../components/ui.jsx';
 import { FORMATIONS, formationById, POS_GROUP, posOf } from '../game/positions.js';
 import { loadAllLeagues, preloadPhotos, seasonLabel } from '../game/data.js';
@@ -66,7 +68,12 @@ function DraftRound({ state, update, go, setDraft, server }) {
   const [anim, setAnim] = useState(null); // 'team' | 'season' | null (방금 돌린 경우에만 애니메이션)
   const [selected, setSelected] = useState(null);
   const [sheetOpen, setSheetOpen] = useState(true);
+  const [burstKey, setBurstKey] = useState(0);
   const isMobile = useIsMobile();
+  const revealFx = () => {
+    sfx.reveal();
+    setBurstKey((k) => k + 1);
+  };
 
   useEffect(() => {
     loadAllLeagues().then(setAll).catch((e) => setError(String(e.message || e)));
@@ -107,6 +114,8 @@ function DraftRound({ state, update, go, setDraft, server }) {
   };
 
   const spin = () => {
+    sfx.unlock();
+    sfx.spin();
     if (isClub) {
       if (club) spinSeason();
       else spinClub();
@@ -126,6 +135,7 @@ function DraftRound({ state, update, go, setDraft, server }) {
 
   const place = (slot) => {
     const pick = makePick(selected, draft.roll);
+    sfx.place(selected.ovr >= 90);
     update((s) => ({ ...s, draft: { ...s.draft, picks: { ...s.draft.picks, [slot.id]: pick }, roll: null } }));
     setSelected(null);
     setAnim(null);
@@ -133,6 +143,7 @@ function DraftRound({ state, update, go, setDraft, server }) {
   };
 
   const choose = (p) => {
+    sfx.select();
     setSelected(p);
     setSheetOpen(false); // 시트를 내려서 피치에서 자리 고르기
     if (!isMobile) document.querySelector('.draft-side')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -164,7 +175,11 @@ function DraftRound({ state, update, go, setDraft, server }) {
 
   return (
     <>
-      <TopBar onBack={() => go('home')} title={`${club ? club.teamName : `팀 ${teamNo}`} · ROUND ${round}/11 · ${formation.id}`} />
+      <TopBar
+        onBack={() => go('home')}
+        title={`${club ? club.teamName : `팀 ${teamNo}`} · ROUND ${round}/11 · ${formation.id}`}
+        right={<SoundToggle />}
+      />
       <div className="progress">
         {formation.slots.map((_, i) => (
           <span key={i} className={i < round - 1 ? 'on' : i === round - 1 ? 'cur' : ''} />
@@ -172,6 +187,11 @@ function DraftRound({ state, update, go, setDraft, server }) {
       </div>
       <main className="page draft-layout">
         <section className="draft-main">
+          {burstKey > 0 && (
+            <div className="burst-anchor">
+              <Burst key={burstKey} />
+            </div>
+          )}
           {!draft.roll && (
             <SpinPanel
               ready={!!all}
@@ -180,7 +200,12 @@ function DraftRound({ state, update, go, setDraft, server }) {
               club={club}
               teamItems={teamItems}
               clubSpinning={anim === 'club'}
-              onClubDone={() => setTimeout(() => setAnim(null), 300)}
+              onClubDone={() =>
+                setTimeout(() => {
+                  setAnim(null);
+                  revealFx();
+                }, 300)
+              }
             />
           )}
           {draft.roll && (
@@ -201,7 +226,12 @@ function DraftRound({ state, update, go, setDraft, server }) {
                   value={anim === 'team' ? '' : draft.roll.seasonLabel}
                   spin={anim === 'season'}
                   duration={1100}
-                  onDone={() => setTimeout(() => setAnim(null), 250)}
+                  onDone={() =>
+                    setTimeout(() => {
+                      setAnim(null);
+                      revealFx();
+                    }, 250)
+                  }
                 />
               </div>
               <div className="roll-caption">
@@ -349,7 +379,7 @@ function SquadList({ league, roll, formation, picks, onSelect, selectedPid, hide
           return (
             <li key={p.pid}>
               <button
-                className={`player-row ${selectedPid === p.pid ? 'selected' : ''}`}
+                className={`player-row ${selectedPid === p.pid ? 'selected' : ''} ${p.ovr >= 90 && !disabled ? 'star' : ''}`}
                 disabled={disabled}
                 onClick={() => onSelect(p)}
               >
@@ -392,10 +422,16 @@ function FinishTeam({ state, update, go, server }) {
     update((s) => ({ ...s, teams: [...s.teams, team], draft: null }));
     go('home');
   };
+  useEffect(() => {
+    sfx.fanfare();
+  }, []);
   return (
     <>
       <TopBar title={`${name} 완성!`} />
-      <main className="page narrow">
+      <main className="page narrow finish">
+        <div className="burst-anchor burst-anchor-center">
+          <Burst big />
+        </div>
         <Pitch formationId={draft.formation} picks={draft.picks} />
         <div className="team-ovr-line big">
           {draft.formation} · 평균 OVR <Ovr value={teamOvr(draft.picks)} big />
@@ -478,5 +514,20 @@ function BottomSheet({ open, onOpenChange, title, hint, children }) {
       </div>
       <div className="sheet-body">{children}</div>
     </div>
+  );
+}
+
+// 상단 소리 켜기/끄기
+function SoundToggle() {
+  const [fx, setLocal] = useState(getFx());
+  useEffect(() => onFxChange(setLocal), []);
+  return (
+    <button
+      className="icon-btn"
+      aria-label={fx.sound ? '소리 끄기' : '소리 켜기'}
+      onClick={() => setFx({ sound: !fx.sound })}
+    >
+      {fx.sound ? '🔊' : '🔇'}
+    </button>
   );
 }
