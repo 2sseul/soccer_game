@@ -1,0 +1,195 @@
+import { useState } from 'react';
+import TeamView from '../components/TeamView.jsx';
+import { Modal, Ovr, TopBar } from '../components/ui.jsx';
+import { SERVERS, TEAM_COUNT } from '../game/store.js';
+import { autoDraftClub, clubKey } from '../game/club.js';
+import { autoDraft, teamOvr } from '../game/draft.js';
+import { loadAllLeagues } from '../game/data.js';
+import { createWorldCup, currentStage, STAGE_NAME } from '../game/worldcup.js';
+
+export default function Home({ state, update, reset, go, server, leaveServer }) {
+  const isClub = server === 's2';
+  const { teams, draft, wc, history } = state;
+  const [viewTeam, setViewTeam] = useState(null);
+  const [settings, setSettings] = useState(false);
+  const full = teams.length >= TEAM_COUNT;
+  const draftPicks = draft ? Object.keys(draft.picks).length : 0;
+
+  const startDraft = () => {
+    if (!draft) update((s) => ({ ...s, draft: { formation: null, picks: {}, roll: null } }));
+    go('draft');
+  };
+  const startWorldCup = () => {
+    const created = createWorldCup(teams);
+    update((s) => ({ ...s, wc: created }));
+    go('wc');
+  };
+
+  let cta;
+  if (wc) {
+    cta = (
+      <button className="btn btn-gold btn-block" onClick={() => go('wc')}>
+        🏆 월드컵 이어하기 · {wc.done ? '결과 보기' : STAGE_NAME[currentStage(wc)]}
+      </button>
+    );
+  } else if (full) {
+    cta = (
+      <button className="btn btn-gold btn-block" onClick={startWorldCup}>
+        🏆 32팀 완성! 월드컵 시작
+      </button>
+    );
+  } else if (draft) {
+    cta = (
+      <button className="btn btn-gold btn-block" onClick={startDraft}>
+        팀 {teams.length + 1} 이어서 만들기 · {draftPicks}/11
+      </button>
+    );
+  } else {
+    cta = (
+      <button className="btn btn-gold btn-block" onClick={startDraft}>
+        ＋ 팀 {teams.length + 1} 만들기
+      </button>
+    );
+  }
+
+  return (
+    <>
+      <TopBar
+        onBack={leaveServer}
+        title={`SS리그 · ${SERVERS[server].name}`}
+        right={
+          <button className="icon-btn" onClick={() => setSettings(true)} aria-label="설정">
+            ⚙
+          </button>
+        }
+      />
+      <main className="page">
+        <section className="hero">
+          <div className="hero-count">
+            <b>{teams.length}</b> / {TEAM_COUNT}
+          </div>
+          <div className="hero-label">
+            팀 완성 · {SERVERS[server].title}
+          </div>
+          <div className="hero-bar">
+            <span style={{ width: `${(teams.length / TEAM_COUNT) * 100}%` }} />
+          </div>
+          {cta}
+          {history.length > 0 && (
+            <button className="btn btn-ghost btn-block" onClick={() => go('history')}>
+              📜 역대 월드컵 기록 ({history.length})
+            </button>
+          )}
+        </section>
+
+        <h2 className="section-title">내 팀들</h2>
+        {teams.length === 0 && !draft && <p className="muted">아직 만든 팀이 없어요. 첫 팀을 만들어보세요!</p>}
+        <div className="team-grid">
+          {teams.map((t, i) => (
+            <button key={t.id} className="team-card" onClick={() => setViewTeam(t)}>
+              <span className="team-no">#{i + 1}</span>
+              <span className="team-name">{t.name}</span>
+              <span className="team-sub">{t.formation}</span>
+              <Ovr value={t.ovr} />
+            </button>
+          ))}
+          {draft && (
+            <button className="team-card team-card-draft" onClick={startDraft}>
+              <span className="team-no">#{teams.length + 1}</span>
+              <span className="team-name">{draft.club?.teamName || '만드는 중…'}</span>
+              <span className="team-sub">
+                {draft.formation || '포메이션 선택 전'} · {draftPicks}/11
+              </span>
+              {draftPicks > 0 && <Ovr value={teamOvr(draft.picks)} />}
+            </button>
+          )}
+        </div>
+      </main>
+
+      {viewTeam && (
+        <Modal title={viewTeam.name} onClose={() => setViewTeam(null)}>
+          <TeamView team={viewTeam} />
+        </Modal>
+      )}
+      {settings && (
+        <Settings state={state} update={update} reset={reset} isClub={isClub} onClose={() => setSettings(false)} />
+      )}
+    </>
+  );
+}
+
+function Settings({ state, update, reset, isClub, onClose }) {
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [filling, setFilling] = useState('');
+  const remaining = TEAM_COUNT - state.teams.length;
+
+  // 테스트용: 남은 팀을 같은 규칙으로 자동 드래프트
+  const autoFill = async () => {
+    const all = await loadAllLeagues();
+    const made = [];
+    let draftDone = false;
+    const excluded = new Set(state.teams.map((t) => t.clubKey).filter(Boolean));
+    for (let i = 0; i < remaining; i++) {
+      setFilling(`${i + 1} / ${remaining}`);
+      await new Promise((r) => setTimeout(r)); // 진행 표시 갱신
+      const no = state.teams.length + i + 1;
+      const base = i === 0 && state.draft?.formation ? state.draft : null;
+      if (isClub) {
+        const r = autoDraftClub(all, excluded, base);
+        if (!r) break;
+        excluded.add(clubKey(r.club));
+        made.push({
+          id: Date.now() + i, name: r.club.teamName, formation: r.formation, picks: r.picks,
+          ovr: teamOvr(r.picks), club: r.club, clubKey: clubKey(r.club),
+        });
+      } else {
+        const { formation, picks } = autoDraft(all, base?.formation, base?.picks || {});
+        made.push({ id: Date.now() + i, name: `팀 ${no}`, formation, picks, ovr: teamOvr(picks) });
+      }
+      if (base) draftDone = true;
+    }
+    update((s) => ({ ...s, teams: [...s.teams, ...made], draft: draftDone || made.length === remaining ? null : s.draft }));
+    setFilling('');
+    onClose();
+  };
+
+  return (
+    <Modal title="설정" onClose={filling ? undefined : onClose}>
+      <div className="settings">
+        <div className="setting-item">
+          <div>
+            <b>남은 팀 자동 생성</b>
+            <p className="muted">테스트용이에요. 같은 규칙으로 {remaining}팀을 자동으로 채워요.</p>
+          </div>
+          <button className="btn btn-blue" disabled={!remaining || !!filling || !!state.wc} onClick={autoFill}>
+            {filling || '자동 생성'}
+          </button>
+        </div>
+        <div className="setting-item">
+          <div>
+            <b>전체 초기화</b>
+            <p className="muted">모든 팀, 진행 중인 월드컵, 역대 기록이 지워져요.</p>
+          </div>
+          {confirmReset ? (
+            <button
+              className="btn btn-red"
+              onClick={() => {
+                reset();
+                onClose();
+              }}
+            >
+              정말 초기화
+            </button>
+          ) : (
+            <button className="btn btn-ghost" onClick={() => setConfirmReset(true)}>
+              초기화
+            </button>
+          )}
+        </div>
+        <p className="muted small">
+          데이터: transfermarkt-datasets (CC0) · 2013/14 ~ 2025/26 시즌. OVR은 시즌별 시장가치로 계산한 값이에요.
+        </p>
+      </div>
+    </Modal>
+  );
+}

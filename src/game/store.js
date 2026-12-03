@@ -1,0 +1,54 @@
+import { useCallback, useEffect, useState } from 'react';
+
+const KEY = 'myxi-worldcup-v2';
+const OLD_KEY = 'myxi-worldcup-v1'; // 서버 구분 전 저장 데이터 → 서버1 로 옮김
+export const TEAM_COUNT = 32;
+
+export const SERVERS = {
+  s1: {
+    id: 's1',
+    name: '서버 1',
+    title: '랜덤 올스타',
+    desc: '라운드마다 팀과 시즌이 모두 랜덤. 여러 팀의 선수를 섞어 베스트 11을 만들어요.',
+  },
+  s2: {
+    id: 's2',
+    name: '서버 2',
+    title: '원클럽 레전드',
+    desc: '팀은 처음 한 번만 랜덤, 시즌만 계속 랜덤. 한 클럽의 역대 선수로 베스트 11을 만들어요.',
+  },
+};
+
+const EMPTY = { teams: [], draft: null, wc: null, history: [] };
+const INIT = { server: null, servers: { s1: EMPTY, s2: EMPTY } };
+
+function load() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY));
+    if (saved) return { ...INIT, ...saved, servers: { ...INIT.servers, ...saved.servers } };
+    const old = JSON.parse(localStorage.getItem(OLD_KEY));
+    if (old) return { ...INIT, servers: { ...INIT.servers, s1: { ...EMPTY, ...old } } };
+  } catch {
+    /* 손상된 저장 데이터는 무시 */
+  }
+  return INIT;
+}
+
+// update(fn) 의 fn 은 순수 함수여야 함 (랜덤은 바깥에서 계산해서 넘기기)
+export function useGameStore() {
+  const [root, setRoot] = useState(load);
+  useEffect(() => {
+    localStorage.setItem(KEY, JSON.stringify(root));
+  }, [root]);
+
+  const server = root.server;
+  const state = server ? root.servers[server] : null;
+  const update = useCallback(
+    (fn) => setRoot((r) => ({ ...r, servers: { ...r.servers, [r.server]: fn(r.servers[r.server]) } })),
+    [],
+  );
+  const reset = useCallback(() => setRoot((r) => ({ ...r, servers: { ...r.servers, [r.server]: EMPTY } })), []);
+  const selectServer = useCallback((id) => setRoot((r) => ({ ...r, server: id })), []);
+
+  return { root, server, state, update, reset, selectServer };
+}

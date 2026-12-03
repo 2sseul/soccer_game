@@ -1,0 +1,17 @@
+{
+  "name": "SS리그",
+  "short_name": "SS리그",
+  "description": "랜덤 팀·시즌으로 베스트 11을 만들고 32팀 월드컵을 치르는 게임",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#08112a",
+  "theme_color": "#08112a",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

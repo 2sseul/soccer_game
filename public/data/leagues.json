@@ -1,0 +1,62 @@
+[
+ {
+  "id": "GB1",
+  "name": "프리미어리그",
+  "country": "잉글랜드",
+  "flag": "🏴󠁧󠁢󠁥󠁮󠁧󠁿",
+  "teams": 35,
+  "seasons": [
+   2013,
+   2025
+  ],
+  "calendar": false
+ },
+ {
+  "id": "ES1",
+  "name": "라리가",
+  "country": "스페인",
+  "flag": "🇪🇸",
+  "teams": 32,
+  "seasons": [
+   2013,
+   2025
+  ],
+  "calendar": false
+ },
+ {
+  "id": "L1",
+  "name": "분데스리가",
+  "country": "독일",
+  "flag": "🇩🇪",
+  "teams": 31,
+  "seasons": [
+   2013,
+   2025
+  ],
+  "calendar": false
+ },
+ {
+  "id": "IT1",
+  "name": "세리에 A",
+  "country": "이탈리아",
+  "flag": "🇮🇹",
+  "teams": 38,
+  "seasons": [
+   2013,
+   2025
+  ],
+  "calendar": false
+ },
+ {
+  "id": "FR1",
+  "name": "리그 1",
+  "country": "프랑스",
+  "flag": "🇫🇷",
+  "teams": 36,
+  "seasons": [
+   2013,
+   2025
+  ],
+  "calendar": false
+ }
+]

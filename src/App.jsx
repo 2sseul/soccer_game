@@ -1,0 +1,35 @@
+import { useState } from 'react';
+import { useGameStore } from './game/store.js';
+import ServerSelect from './screens/ServerSelect.jsx';
+import Home from './screens/Home.jsx';
+import Draft from './screens/Draft.jsx';
+import WorldCup from './screens/WorldCup.jsx';
+import History from './screens/History.jsx';
+
+export default function App() {
+  const { root, server, state, update, reset, selectServer } = useGameStore();
+  const [screen, setScreen] = useState('home');
+
+  if (!server) {
+    return (
+      <div className="app">
+        <ServerSelect
+          root={root}
+          onSelect={(id) => {
+            selectServer(id);
+            setScreen('home');
+          }}
+        />
+      </div>
+    );
+  }
+
+  const props = { state, update, reset, go: setScreen, server, leaveServer: () => selectServer(null) };
+  let view;
+  if (screen === 'draft' && state.draft) view = <Draft {...props} />;
+  else if (screen === 'wc' && state.wc) view = <WorldCup {...props} />;
+  else if (screen === 'history') view = <History {...props} />;
+  else view = <Home {...props} />;
+
+  return <div className="app">{view}</div>;
+}
