@@ -19,9 +19,9 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
 
   if (req.mode === 'navigate') {
-    // 페이지: 네트워크 우선 (새 배포 즉시 반영), 오프라인이면 캐시
+    // 페이지: 네트워크 우선 + 브라우저 캐시 무시(새 배포 즉시 반영), 오프라인이면 캐시
     e.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-cache' })
         .then((res) => {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(req, copy));
