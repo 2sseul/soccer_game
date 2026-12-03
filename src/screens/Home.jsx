@@ -6,6 +6,7 @@ import { autoDraftClub, clubKey } from '../game/club.js';
 import { autoDraft, teamOvr } from '../game/draft.js';
 import { loadAllLeagues } from '../game/data.js';
 import { getFx, setFx } from '../sfx.js';
+import { APP_VERSION } from '../components/UpdateToast.jsx';
 import { createWorldCup, currentStage, STAGE_NAME } from '../game/worldcup.js';
 
 export default function Home({ state, update, reset, go, server, leaveServer }) {
@@ -212,6 +213,8 @@ function Settings({ state, update, reset, isClub, onClose }) {
         </div>
         <p className="muted small">
           데이터: transfermarkt-datasets (CC0) · 2013/14 ~ 2025/26 시즌. OVR은 시즌별 시장가치로 계산한 값이에요.
+          <br />
+          버전 {APP_VERSION}
         </p>
       </div>
     </Modal>

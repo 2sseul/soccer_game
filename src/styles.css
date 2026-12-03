@@ -508,3 +508,16 @@ h2, h3 { margin: 0; }
 /* 돌리기 버튼 눌림감 */
 .spin-btn:not(:disabled) { animation: spin-breathe 1.6s ease-in-out infinite; }
 @keyframes spin-breathe { 50% { box-shadow: 0 4px 0 #a86f00, 0 0 22px rgba(255, 201, 40, 0.55); } }
+
+/* 업데이트 알림 */
+.update-toast {
+  position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 60;
+  transform: translateX(-50%); width: min(440px, calc(100% - 24px));
+  display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 16px;
+  border-radius: 16px; background: #1d2f63; border: 1px solid var(--gold);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); animation: toast-up 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.update-toast span { flex: 1; font-weight: 800; }
+.update-toast .btn { padding: 9px 14px; font-size: 14px; }
+.ut-close { width: 32px; height: 32px; color: var(--muted); }
+@keyframes toast-up { from { transform: translate(-50%, 30px); opacity: 0; } }

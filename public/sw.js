@@ -17,6 +17,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   // 같은 출처 GET 만 (선수 사진 등 외부 요청은 브라우저 기본 캐시에 맡김)
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (url.pathname.endsWith('/version.json')) return; // 업데이트 확인은 항상 네트워크로
 
   if (req.mode === 'navigate') {
     // 페이지: 네트워크 우선 + 브라우저 캐시 무시(새 배포 즉시 반영), 오프라인이면 캐시

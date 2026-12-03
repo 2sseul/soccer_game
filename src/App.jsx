@@ -5,6 +5,7 @@ import Home from './screens/Home.jsx';
 import Draft from './screens/Draft.jsx';
 import WorldCup from './screens/WorldCup.jsx';
 import History from './screens/History.jsx';
+import UpdateToast from './components/UpdateToast.jsx';
 
 export default function App() {
   const { root, server, state, update, reset, selectServer } = useGameStore();
@@ -20,6 +21,7 @@ export default function App() {
             setScreen('home');
           }}
         />
+        <UpdateToast />
       </div>
     );
   }
@@ -31,5 +33,10 @@ export default function App() {
   else if (screen === 'history') view = <History {...props} />;
   else view = <Home {...props} />;
 
-  return <div className="app">{view}</div>;
+  return (
+    <div className="app">
+      {view}
+      <UpdateToast />
+    </div>
+  );
 }
