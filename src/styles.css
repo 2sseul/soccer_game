@@ -466,3 +466,6 @@ h2, h3 { margin: 0; }
 .ig-icon { display: inline-block; padding: 0 6px; border-radius: 6px; background: #22325c; font-weight: 900; }
 .ig-note { margin: 12px 0 0; font-size: 12px; color: #ffd98a; line-height: 1.5; }
 .ig-close { display: block; margin: 12px auto 0; font-size: 12px; color: var(--muted); text-decoration: underline; }
+.slot-static { pointer-events: none; }
+.formation-card { cursor: pointer; touch-action: manipulation; }
+.formation-card .pitch { pointer-events: none; }

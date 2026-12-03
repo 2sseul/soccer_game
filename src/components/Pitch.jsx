@@ -33,15 +33,16 @@ export default function Pitch({ formationId, picks = {}, highlight, glowOpen, on
         const hl = highlight?.has(s.id);
         const dim = highlight && !hl;
         const state = p ? 'filled' : hl || (glowOpen && !highlight) ? 'glow' : 'empty';
-        const clickable = onSlotClick && (highlight ? hl : true);
+        const clickable = !!onSlotClick && (highlight ? hl : true);
+        // 누를 수 없는 자리는 버튼이 아닌 div 로: 비활성 버튼은 터치를 먹어서
+        // 포메이션 카드처럼 피치를 감싼 버튼이 눌리지 않는 문제가 생김
+        const Tag = clickable ? 'button' : 'div';
         return (
-          <button
+          <Tag
             key={s.id}
-            type="button"
-            className={`slot ${dim ? 'slot-dim' : ''} ${clickable ? 'slot-click' : ''}`}
+            {...(clickable && { type: 'button', onClick: () => onSlotClick(s) })}
+            className={`slot ${dim ? 'slot-dim' : ''} ${clickable ? 'slot-click' : 'slot-static'}`}
             style={{ left: `${s.x}%`, top: `${s.y}%` }}
-            onClick={clickable ? () => onSlotClick(s) : undefined}
-            disabled={!clickable}
           >
             {p && !compact ? (
               <span className="slot-photo">
@@ -56,7 +57,7 @@ export default function Pitch({ formationId, picks = {}, highlight, glowOpen, on
               </span>
             )}
             <span className="slot-name">{p ? shortName(p.name) : hl ? '여기에 배치' : ''}</span>
-          </button>
+          </Tag>
         );
       })}
     </div>
