@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import MatchDetail from '../components/MatchDetail.jsx';
 import TeamView from '../components/TeamView.jsx';
-import { BracketView, GroupsView } from '../components/WcViews.jsx';
+import { BracketView, GroupsView, StatsView } from '../components/WcViews.jsx';
 import { Ovr, TopBar } from '../components/ui.jsx';
 
 export default function History({ state, go }) {
@@ -24,7 +24,8 @@ export default function History({ state, go }) {
             {[
               ['champ', '우승팀'],
               ['ko', '토너먼트'],
-              ['group', '조별리그'],
+              ...(open.groups?.length ? [['group', '조별리그']] : []),
+              ['stats', '개인 기록'],
             ].map(([k, l]) => (
               <button key={k} className={`tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>
                 {l}
@@ -34,6 +35,7 @@ export default function History({ state, go }) {
           {tab === 'champ' && <TeamView team={open.champion} />}
           {tab === 'ko' && <BracketView wc={open} onOpen={setDetail} />}
           {tab === 'group' && <GroupsView wc={open} onOpen={setDetail} />}
+          {tab === 'stats' && <StatsView wc={open} />}
         </main>
         {detail && <MatchDetail match={detail} teams={open.teams} onClose={() => setDetail(null)} />}
       </>

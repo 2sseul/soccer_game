@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 
 const KEY = 'myxi-worldcup-v2';
 const OLD_KEY = 'myxi-worldcup-v1'; // 서버 구분 전 저장 데이터 → 서버1 로 옮김
-export const TEAM_COUNT = 32;
+// 한 대회에 만들 팀 수 (4·8·16·32 중 처음에 선택, 예전 저장은 32)
+export const teamCount = (state) => state?.size || 32;
 
 export const SERVERS = {
   s1: {
@@ -17,10 +18,18 @@ export const SERVERS = {
     title: '원클럽 레전드',
     desc: '팀은 처음 한 번만 랜덤, 시즌만 계속 랜덤. 한 클럽의 역대 선수로 베스트 11을 만들어요.',
   },
+  s3: {
+    id: 's3',
+    name: '서버 3',
+    title: '올타임 슬롯',
+    desc: '팀은 한 번만 랜덤, 시즌은 없어요. 그 클럽 역대 선수가 포지션마다 랜덤으로 11명 나오고, 한 명을 고정하면 나머지가 다시 돌아요.',
+  },
 };
 
 const EMPTY = { teams: [], draft: null, wc: null, history: [] };
-const INIT = { server: null, servers: { s1: EMPTY, s2: EMPTY } };
+const INIT = { server: null, servers: { s1: EMPTY, s2: EMPTY, s3: EMPTY } };
+// 팀이 먼저 정해지는(클럽 고정) 서버
+export const isClubServer = (server) => server === 's2' || server === 's3';
 
 function load() {
   try {

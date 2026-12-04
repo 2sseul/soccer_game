@@ -1,4 +1,5 @@
-import { GROUP_NAMES, STAGE_NAME, standings } from '../game/worldcup.js';
+import { GROUP_NAMES, koStages, playerStats, STAGE_NAME, standings } from '../game/worldcup.js';
+import PlayerPhoto from './PlayerPhoto.jsx';
 
 export function GroupsView({ wc, onOpen }) {
   return (
@@ -64,18 +65,10 @@ function MatchLine({ m, wc, onOpen }) {
   );
 }
 
-const KO = [
-  ['r16', 8],
-  ['qf', 4],
-  ['sf', 2],
-  ['final', 1],
-  ['third', 1],
-];
-
 export function BracketView({ wc, onOpen }) {
   return (
     <div className="bracket">
-      {KO.map(([stage, n]) => {
+      {koStages(wc).map(([stage, n]) => {
         const ms = wc.matches.filter((m) => m.stage === stage);
         return (
           <div key={stage} className={`b-col b-${stage}`}>
@@ -110,6 +103,79 @@ export function BracketView({ wc, onOpen }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+const LEADER_KINDS = [
+  ['goals', '득점왕', '골', '⚽'],
+  ['assists', '도움왕', '도움', '🅰️'],
+  ['mom', 'MOM 최다', '회', '⭐'],
+];
+
+// 우승 화면용: 부문별 1위 카드
+export function Leaders({ wc }) {
+  const st = playerStats(wc);
+  return (
+    <div className="leaders">
+      {LEADER_KINDS.map(([k, title, unit, icon]) => {
+        const top = st[k][0];
+        return (
+          <div key={k} className="leader-card">
+            <div className="leader-title">
+              {icon} {title}
+            </div>
+            {top ? (
+              <>
+                <PlayerPhoto player={top.player} size={52} />
+                <div className="leader-name">{top.name}</div>
+                <div className="leader-team">{wc.teams[top.t].name}</div>
+                <div className="leader-val">
+                  {top[k]}
+                  {unit}
+                </div>
+              </>
+            ) : (
+              <div className="muted">기록 없음</div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// 개인 기록 탭: 부문별 순위표
+export function StatsView({ wc }) {
+  const st = playerStats(wc);
+  const played = wc.matches.some((m) => m.result);
+  if (!played) return <p className="muted center pad">경기가 시작되면 개인 기록이 쌓여요.</p>;
+  return (
+    <div className="stats-view">
+      {LEADER_KINDS.map(([k, title, unit, icon]) => (
+        <div key={k} className="stat-board">
+          <div className="group-title">
+            {icon} {title}
+          </div>
+          <ol className="stat-list">
+            {st[k].slice(0, 10).map((r, i) => (
+              <li key={`${r.t}|${r.name}`} className={i === 0 ? 'first' : ''}>
+                <span className="sl-rank">{i + 1}</span>
+                <PlayerPhoto player={r.player} size={34} ring={false} />
+                <span className="sl-main">
+                  <b className="ellipsis">{r.name}</b>
+                  <small className="muted ellipsis">{wc.teams[r.t].name}</small>
+                </span>
+                <span className="sl-val">
+                  {r[k]}
+                  <small>{unit}</small>
+                </span>
+              </li>
+            ))}
+            {!st[k].length && <li className="muted">기록 없음</li>}
+          </ol>
+        </div>
+      ))}
     </div>
   );
 }

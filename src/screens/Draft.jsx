@@ -10,42 +10,156 @@ import { loadAllLeagues, preloadPhotos, seasonLabel } from '../game/data.js';
 import {
   eligibleSlotsFor, makePick, openMask, rollTeamSeason, squadOf, teamOvr, usedPids,
 } from '../game/draft.js';
-import { TEAM_COUNT } from '../game/store.js';
+import { isClubServer, teamCount } from '../game/store.js';
+import { openSlots } from '../game/draft.js';
 import {
-  clubKey, clubPool, clubSeasonLabels, feasibleSlots, rollClub, rollClubSeason,
+  allowedFormations, clubKey, clubPool, clubSeasonLabels, feasibleSlots, rollClub, rollClubSeason,
+  rollLegendCandidates,
 } from '../game/club.js';
 
 export default function Draft({ state, update, go, server }) {
   const draft = state.draft;
   const teamNo = state.teams.length + 1;
   const setDraft = (patch) => update((s) => ({ ...s, draft: { ...s.draft, ...patch } }));
+  const clubMode = isClubServer(server); // 서버2·3: 팀 먼저 → 포메이션
+  const size = teamCount(state);
 
+  if (clubMode && (!draft.club || (!draft.formation && !draft.clubOk))) {
+    return <ClubStage state={state} go={go} setDraft={setDraft} />;
+  }
   if (!draft.formation) {
     return (
       <>
-        <TopBar onBack={() => go('home')} title={`팀 ${teamNo} / ${TEAM_COUNT} · 포메이션 선택`} />
-        <FormationPicker onPick={(id) => setDraft({ formation: id })} />
+        <TopBar
+          onBack={() => go('home')}
+          title={`${draft.club ? draft.club.teamName : `팀 ${teamNo} / ${size}`} · 포메이션 선택`}
+        />
+        <FormationPicker club={clubMode ? draft.club : null} onPick={(id) => setDraft({ formation: id })} />
       </>
     );
   }
   if (Object.keys(draft.picks).length === 11) {
     return <FinishTeam state={state} update={update} go={go} server={server} />;
   }
+  if (server === 's3') return <LegendRound state={state} update={update} go={go} setDraft={setDraft} />;
   return <DraftRound state={state} update={update} go={go} setDraft={setDraft} server={server} />;
 }
 
-function FormationPicker({ onPick }) {
+// 서버2·3: 처음 한 번 팀 돌리기 (이미 만든 팀 제외) → 결과 확인 후 포메이션 선택으로
+function ClubStage({ state, go, setDraft }) {
+  const draft = state.draft;
+  const club = draft.club;
+  const teamNo = state.teams.length + 1;
+  const [all, setAll] = useState(null);
+  const [error, setError] = useState('');
+  const [spinning, setSpinning] = useState(false);
+  const [burstKey, setBurstKey] = useState(0);
+  useEffect(() => {
+    loadAllLeagues().then(setAll).catch((e) => setError(String(e.message || e)));
+  }, []);
+  const teamItems = useMemo(() => (all ? all.flatMap((l) => Object.values(l.data.teams)) : []), [all]);
+  const spin = () => {
+    sfx.unlock();
+    sfx.spin();
+    const excluded = new Set(state.teams.map((t) => t.clubKey).filter(Boolean));
+    const c = rollClub(all, draft.formation ? formationById(draft.formation) : null, excluded);
+    if (!c) {
+      setError('더 이상 나올 수 있는 팀이 없어요.');
+      return;
+    }
+    setError('');
+    setSpinning(true);
+    setDraft({ club: c }); // 즉시 저장 → 다시 돌릴 수 없음
+  };
+  return (
+    <>
+      <TopBar onBack={() => go('home')} title={`팀 ${teamNo} / ${teamCount(state)} · 팀 뽑기`} right={<SoundToggle />} />
+      <main className="page narrow">
+        <section className="spin-panel club-stage">
+          {burstKey > 0 && (
+            <div className="burst-anchor">
+              <Burst key={burstKey} />
+            </div>
+          )}
+          <div className="reels reels-one">
+            <Reel
+              label="TEAM"
+              color="gold"
+              items={teamItems}
+              value={club ? club.teamName : '?'}
+              spin={spinning && teamItems.length > 0}
+              duration={2000}
+              onDone={() =>
+                setTimeout(() => {
+                  setSpinning(false);
+                  sfx.reveal();
+                  setBurstKey((k) => k + 1);
+                }, 250)
+              }
+            />
+          </div>
+          {club && !spinning ? (
+            <>
+              <div className="roll-caption">
+                {club.flag} {club.leagueName}
+              </div>
+              <p className="hint center">이 팀에서 뛰었던 선수로만 11명을 채워요.</p>
+              <button className="btn btn-gold btn-block" onClick={() => setDraft({ clubOk: true })}>
+                {draft.formation ? '계속하기 →' : '포메이션 고르기 →'}
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="hint center">
+                팀은 이번 한 번만 정해지고 다시 돌릴 수 없어요. 챔피언스리그에 나갔던 팀만 나오고, 이미 만든 팀은 나오지 않아요.
+              </p>
+              <button className="btn btn-gold btn-block spin-btn" disabled={!all || spinning} onClick={spin}>
+                {all ? '🎰 팀 돌리기' : '선수 데이터 불러오는 중…'}
+              </button>
+            </>
+          )}
+          {error && <div className="error">{error}</div>}
+        </section>
+      </main>
+    </>
+  );
+}
+
+function FormationPicker({ onPick, club }) {
+  const [allowed, setAllowed] = useState(club ? null : FORMATIONS.map((f) => f.id));
   const [sel, setSel] = useState(FORMATIONS[0].id);
+  useEffect(() => {
+    if (!club) return;
+    loadAllLeagues().then((all) => {
+      const league = all.find((l) => l.meta.id === club.league)?.data;
+      const ok = league ? allowedFormations(league, club.teamId) : FORMATIONS.map((f) => f.id);
+      setAllowed(ok);
+      setSel(ok[0]);
+    });
+  }, [club]);
+  if (!allowed) return <main className="page center muted pad">불러오는 중…</main>;
   return (
     <main className="page">
-      <p className="hint">포메이션은 팀을 다 만들 때까지 바꿀 수 없어요.</p>
+      <p className="hint">
+        {club ? `${club.flag} ${club.teamName} 선수로 채울 수 없는 포메이션은 고를 수 없어요. ` : ''}
+        포메이션은 팀을 다 만들 때까지 바꿀 수 없어요.
+      </p>
       <div className="formation-grid">
-        {FORMATIONS.map((f) => (
-          <button key={f.id} className={`formation-card ${sel === f.id ? 'on' : ''}`} onClick={() => setSel(f.id)}>
-            <Pitch formationId={f.id} compact />
-            <div className="formation-name">{f.id}</div>
-          </button>
-        ))}
+        {FORMATIONS.map((f) => {
+          const ok = allowed.includes(f.id);
+          return (
+            <button
+              key={f.id}
+              className={`formation-card ${sel === f.id ? 'on' : ''} ${ok ? '' : 'formation-off'}`}
+              disabled={!ok}
+              onClick={() => setSel(f.id)}
+            >
+              <Pitch formationId={f.id} compact />
+              <div className="formation-name">{f.id}</div>
+              {!ok && <div className="formation-why">선수 부족</div>}
+            </button>
+          );
+        })}
       </div>
       <div className="sticky-cta">
         <button className="btn btn-gold btn-block" onClick={() => onPick(sel)}>
@@ -307,7 +421,7 @@ function DraftRound({ state, update, go, setDraft, server }) {
 
 function SpinPanel({ ready, onSpin, isClub, club, teamItems, clubSpinning, onClubDone }) {
   let label = '🎰 팀 · 시즌 돌리기';
-  let hint = '5대 리그 중 한 리그 → 그 리그의 팀 → 시즌 순서로 랜덤으로 뽑혀요. 다시 돌릴 수 없어요.';
+  let hint = '9개 리그 중 한 리그 → 그 리그의 팀(챔피언스리그 출전팀) → 시즌 순서로 랜덤으로 뽑혀요. 다시 돌릴 수 없어요.';
   if (isClub && !club) {
     label = '🎰 팀 돌리기';
     hint = '팀은 이번 한 번만 정해져요. 이 팀에서 뛰었던 선수로만 11명을 채워요. 이미 만든 팀은 나오지 않아요.';
@@ -408,7 +522,7 @@ function SquadList({ league, roll, formation, picks, onSelect, selectedPid, hide
 function FinishTeam({ state, update, go, server }) {
   const draft = state.draft;
   const teamNo = state.teams.length + 1;
-  const club = server === 's2' ? draft.club : null;
+  const club = isClubServer(server) ? draft.club : null;
   const name = club ? club.teamName : `팀 ${teamNo}`;
   const save = () => {
     const team = {
@@ -420,6 +534,7 @@ function FinishTeam({ state, update, go, server }) {
       ...(club && { club, clubKey: clubKey(club) }),
     };
     update((s) => ({ ...s, teams: [...s.teams, team], draft: null }));
+    window.scrollTo({ top: 0 });
     go('home');
   };
   useEffect(() => {
@@ -529,5 +644,151 @@ function SoundToggle() {
     >
       {fx.sound ? '🔊' : '🔇'}
     </button>
+  );
+}
+
+// 서버3 (올타임 슬롯): 빈 자리마다 클럽 역대 선수가 랜덤으로 1명씩 → 1명 고정하면 나머지 다시 돌림
+function LegendRound({ state, update, go, setDraft }) {
+  const draft = state.draft;
+  const club = draft.club;
+  const formation = formationById(draft.formation);
+  const locked = Object.keys(draft.picks).length;
+  const cands = draft.cands || null;
+  const [all, setAll] = useState(null);
+  const [error, setError] = useState('');
+  const [rolling, setRolling] = useState(false);
+  const [sel, setSel] = useState(null); // 고를 자리 id
+  const [burstKey, setBurstKey] = useState(0);
+  useEffect(() => {
+    loadAllLeagues().then(setAll).catch((e) => setError(String(e.message || e)));
+  }, []);
+  const league = all?.find((l) => l.meta.id === club.league)?.data;
+
+  // 돌리는 연출: 잠깐 흔들리다가 공개
+  const reveal = () => {
+    setRolling(true);
+    setTimeout(() => sfx.spin(), 150);
+    setTimeout(() => {
+      setRolling(false);
+      sfx.reveal();
+      setBurstKey((k) => k + 1);
+    }, 1000);
+  };
+  const roll = () => {
+    sfx.unlock();
+    const c = rollLegendCandidates(league, club, formation, draft.picks);
+    if (!c) {
+      setError('남은 자리를 채울 수 있는 선수가 없어요.');
+      return;
+    }
+    preloadPhotos(Object.values(c));
+    setDraft({ cands: c });
+    reveal();
+  };
+  const lock = () => {
+    const pick = cands[sel];
+    const picks = { ...draft.picks, [sel]: pick };
+    sfx.place(pick.ovr >= 90);
+    const next = openSlots(formation, picks).length ? rollLegendCandidates(league, club, formation, picks) : null;
+    if (next) preloadPhotos(Object.values(next));
+    update((s) => ({ ...s, draft: { ...s.draft, picks, cands: next } }));
+    setSel(null);
+    if (next) reveal();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const shown = { ...draft.picks, ...(cands && !rolling ? cands : {}) };
+  const candIds = cands && !rolling ? new Set(Object.keys(cands)) : new Set();
+  const selected = sel && cands ? cands[sel] : null;
+  const list = cands && !rolling ? formation.slots.filter((sl) => cands[sl.id]) : [];
+
+  return (
+    <>
+      <TopBar
+        onBack={() => go('home')}
+        title={`${club.teamName} · 고정 ${locked}/11 · ${formation.id}`}
+        right={<SoundToggle />}
+      />
+      <div className="progress">
+        {formation.slots.map((_, i) => (
+          <span key={i} className={i < locked ? 'on' : i === locked ? 'cur' : ''} />
+        ))}
+      </div>
+      <main className="page narrow legend">
+        {burstKey > 0 && (
+          <div className="burst-anchor">
+            <Burst key={burstKey} />
+          </div>
+        )}
+        <p className="hint center">
+          {cands
+            ? '마음에 드는 선수 한 명을 눌러 고정하세요. 나머지 자리는 다시 랜덤으로 돌아요.'
+            : `${club.flag} ${club.teamName} 역대 선수 중 포지션마다 한 명씩 랜덤으로 나와요.`}
+        </p>
+        <div className={rolling ? 'pitch-rolling' : ''}>
+          <Pitch
+            formationId={formation.id}
+            picks={shown}
+            glowOpen={rolling}
+            candIds={candIds}
+            selectedId={sel}
+            onSlotClick={cands && !rolling ? (slot) => (sfx.select(), setSel(slot.id)) : undefined}
+          />
+        </div>
+        <div className="team-ovr-line">
+          고정한 선수 평균 OVR <Ovr value={teamOvr(draft.picks) || 0} />
+        </div>
+        {!cands && (
+          <button className="btn btn-gold btn-block spin-btn" disabled={!league || rolling} onClick={roll}>
+            {league ? `🎰 선수 ${11 - locked}명 돌리기` : '선수 데이터 불러오는 중…'}
+          </button>
+        )}
+        {list.length > 0 && (
+          <ul className="player-list cand-list">
+            {list.map((sl) => {
+              const p = cands[sl.id];
+              return (
+                <li key={sl.id}>
+                  <button
+                    className={`player-row ${sel === sl.id ? 'selected' : ''} ${p.ovr >= 90 ? 'star' : ''}`}
+                    onClick={() => {
+                      sfx.select();
+                      setSel(sl.id);
+                    }}
+                  >
+                    <span className="cand-slot">{sl.pos}</span>
+                    <PlayerPhoto player={p} size={44} ring={false} />
+                    <div className="pr-main">
+                      <div className="pr-name">{p.name}</div>
+                      <div className="pr-meta">
+                        <span className="pr-stats">
+                          최고 시즌 {p.seasonLabel} · 통산 {p.apps}경기 {p.goals}골 {p.assists}도움
+                        </span>
+                      </div>
+                    </div>
+                    <Ovr value={p.ovr} big />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {error && <div className="error">{error}</div>}
+      </main>
+      {selected && (
+        <div className="lock-bar">
+          <PlayerPhoto player={selected} size={40} />
+          <div className="pb-text">
+            <b>{selected.name}</b>
+            <span>
+              {formation.slots.find((x) => x.id === sel)?.pos} · OVR {selected.ovr}
+            </span>
+          </div>
+          <button className="btn btn-gold" onClick={lock}>
+            📌 고정
+          </button>
+        </div>
+      )}
+    </>
   );
 }

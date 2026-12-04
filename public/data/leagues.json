@@ -4,7 +4,7 @@
   "name": "프리미어리그",
   "country": "잉글랜드",
   "flag": "🏴󠁧󠁢󠁥󠁮󠁧󠁿",
-  "teams": 35,
+  "teams": 9,
   "seasons": [
    2013,
    2025
@@ -16,7 +16,7 @@
   "name": "라리가",
   "country": "스페인",
   "flag": "🇪🇸",
-  "teams": 32,
+  "teams": 10,
   "seasons": [
    2013,
    2025
@@ -28,7 +28,7 @@
   "name": "분데스리가",
   "country": "독일",
   "flag": "🇩🇪",
-  "teams": 31,
+  "teams": 11,
   "seasons": [
    2013,
    2025
@@ -40,7 +40,7 @@
   "name": "세리에 A",
   "country": "이탈리아",
   "flag": "🇮🇹",
-  "teams": 38,
+  "teams": 8,
   "seasons": [
    2013,
    2025
@@ -52,7 +52,55 @@
   "name": "리그 1",
   "country": "프랑스",
   "flag": "🇫🇷",
-  "teams": 36,
+  "teams": 9,
+  "seasons": [
+   2013,
+   2025
+  ],
+  "calendar": false
+ },
+ {
+  "id": "NL1",
+  "name": "에레디비시",
+  "country": "네덜란드",
+  "flag": "🇳🇱",
+  "teams": 3,
+  "seasons": [
+   2013,
+   2025
+  ],
+  "calendar": false
+ },
+ {
+  "id": "PO1",
+  "name": "리가 포르투갈",
+  "country": "포르투갈",
+  "flag": "🇵🇹",
+  "teams": 4,
+  "seasons": [
+   2013,
+   2025
+  ],
+  "calendar": false
+ },
+ {
+  "id": "BE1",
+  "name": "주필러 프로리그",
+  "country": "벨기에",
+  "flag": "🇧🇪",
+  "teams": 6,
+  "seasons": [
+   2013,
+   2025
+  ],
+  "calendar": false
+ },
+ {
+  "id": "TR1",
+  "name": "쉬페르리그",
+  "country": "튀르키예",
+  "flag": "🇹🇷",
+  "teams": 3,
   "seasons": [
    2013,
    2025

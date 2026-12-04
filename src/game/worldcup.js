@@ -19,10 +19,24 @@ const MD = [
   [[3, 0], [1, 2]],
 ];
 
+// 참가 팀 수 → 조 개수 (4팀은 조별리그 없이 바로 4강)
+export const SIZES = [4, 8, 16, 32];
+export const groupCount = (size) => (size >= 8 ? size / 4 : 0);
+const KO_BY_TEAMS = { 16: 'r16', 8: 'qf', 4: 'sf', 2: 'final' };
+// 이 대회에서 치르는 토너먼트 라운드 (대진표용)
+export function koStages(wc) {
+  const n = wc.groups.length ? wc.groups.length * 2 : wc.teams.length;
+  const all = [['r16', 8], ['qf', 4], ['sf', 2], ['final', 1], ['third', 1]];
+  const first = all.findIndex(([st]) => st === KO_BY_TEAMS[n]);
+  return all.slice(first);
+}
+
 export function createWorldCup(teams) {
   const order = shuffle(teams.map((_, i) => i));
-  const groups = Array.from({ length: 8 }, (_, g) => order.slice(g * 4, g * 4 + 4));
+  const G = groupCount(teams.length);
+  const groups = Array.from({ length: G }, (_, g) => order.slice(g * 4, g * 4 + 4));
   const matches = [];
+  if (!G) matches.push(...ko('sf', [[order[0], order[1]], [order[2], order[3]]]));
   MD.forEach((pairs, md) => {
     groups.forEach((grp, g) => {
       pairs.forEach(([x, y], k) => {
@@ -71,10 +85,12 @@ function advance(wc) {
     const st = wc.groups.map((_, g) => standings(wc, g));
     const W = (g) => st[g][0].t;
     const R = (g) => st[g][1].t;
-    wc.matches.push(...ko('r16', [
-      [W(0), R(1)], [W(2), R(3)], [W(4), R(5)], [W(6), R(7)],
-      [W(1), R(0)], [W(3), R(2)], [W(5), R(4)], [W(7), R(6)],
-    ]));
+    // A1-B2, C1-D2, … 다음 반쪽은 B1-A2, D1-C2, … (같은 조 팀은 결승 전까지 안 만남)
+    const G = wc.groups.length;
+    const pairs = [];
+    for (let g = 0; g < G; g += 2) pairs.push([W(g), R(g + 1)]);
+    for (let g = 0; g < G; g += 2) pairs.push([W(g + 1), R(g)]);
+    wc.matches.push(...ko(KO_BY_TEAMS[G * 2], pairs));
   } else if (last === 'r16') {
     wc.matches.push(...ko('qf', pairUp(byStage('r16'))));
   } else if (last === 'qf') {
@@ -129,7 +145,33 @@ export function archive(wc, no) {
     groups: wc.groups,
     matches: wc.matches.map(({ id, stage, group, md, a, b, result }) => ({
       id, stage, group, md, a, b,
-      result: { ga: result.ga, gb: result.gb, et: result.et, pens: result.pens && { a: result.pens.a, b: result.pens.b }, winner: result.winner, events: result.events },
+      result: { ga: result.ga, gb: result.gb, et: result.et, pens: result.pens && { a: result.pens.a, b: result.pens.b }, winner: result.winner, events: result.events, mom: result.mom },
     })),
   };
+}
+
+// 개인 기록: 득점 · 도움 · MOM (같은 선수가 여러 팀에 있을 수 있어 팀+이름으로 구분)
+export function playerStats(wc) {
+  const map = new Map();
+  const row = (t, name) => {
+    const k = `${t}|${name}`;
+    if (!map.has(k)) {
+      const p = Object.values(wc.teams[t].picks).find((x) => x.name === name) || { name };
+      map.set(k, { t, name, player: p, goals: 0, assists: 0, mom: 0 });
+    }
+    return map.get(k);
+  };
+  for (const m of wc.matches) {
+    const r = m.result;
+    if (!r) continue;
+    const team = (side) => (side === 0 ? m.a : m.b);
+    for (const e of r.events) {
+      row(team(e.side), e.scorer).goals++;
+      if (e.assist) row(team(e.side), e.assist).assists++;
+    }
+    if (r.mom) row(team(r.mom.side), r.mom.name).mom++;
+  }
+  const rows = [...map.values()];
+  const top = (k, k2) => rows.filter((x) => x[k] > 0).sort((a, b) => b[k] - a[k] || b[k2] - a[k2] || (b.player.ovr || 0) - (a.player.ovr || 0));
+  return { goals: top('goals', 'assists'), assists: top('assists', 'goals'), mom: top('mom', 'goals') };
 }

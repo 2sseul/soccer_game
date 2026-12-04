@@ -47,15 +47,26 @@ export function feasibleSlots(player, formation, picks, pool) {
   return open.filter((s) => acceptMask(s.pos) & player.mask && canFill(open.filter((o) => o !== s), pool, exclude));
 }
 
+// 이 클럽 선수로 11명을 다 채울 수 있는 포메이션들
+export const allowedFormations = (league, teamId) => {
+  const pool = clubPool(league, teamId);
+  return FORMATIONS.filter((f) => canFill(f.slots, pool, new Set())).map((f) => f.id);
+};
+
 // 리그 랜덤(같은 확률) → 팀 랜덤. 이미 만든 팀과, 11명을 다 채울 수 없는 팀은 제외
+// formation 이 없으면(팀 먼저 → 포메이션은 나중) 어느 포메이션이든 하나라도 채울 수 있으면 OK
 export function rollClub(all, formation, excludedKeys) {
+  const fillable = (data, tid) => {
+    const pool = clubPool(data, tid);
+    return formation
+      ? canFill(formation.slots, pool, new Set())
+      : FORMATIONS.some((f) => canFill(f.slots, pool, new Set()));
+  };
   const leagues = all
     .map(({ meta, data }) => ({
       meta,
       data,
-      teams: Object.keys(data.ts).filter(
-        (tid) => !excludedKeys.has(`${meta.id}:${tid}`) && canFill(formation.slots, clubPool(data, tid), new Set()),
-      ),
+      teams: Object.keys(data.ts).filter((tid) => !excludedKeys.has(`${meta.id}:${tid}`) && fillable(data, tid)),
     }))
     .filter((l) => l.teams.length);
   if (!leagues.length) return null;
@@ -90,10 +101,10 @@ export const clubSeasonLabels = (league, club) =>
 
 // 테스트용 자동 생성
 export function autoDraftClub(all, excludedKeys, base) {
-  const formation = formationById(base?.formation || rand(FORMATIONS).id);
-  const club = base?.club || rollClub(all, formation, excludedKeys);
+  const club = base?.club || rollClub(all, base?.formation ? formationById(base.formation) : null, excludedKeys);
   if (!club) return null;
   const league = all.find((l) => l.meta.id === club.league).data;
+  const formation = formationById(base?.formation || rand(allowedFormations(league, club.teamId)));
   const pool = clubPool(league, club.teamId);
   const picks = { ...(base?.picks || {}) };
   let guard = 0;
@@ -103,6 +114,90 @@ export function autoDraftClub(all, excludedKeys, base) {
     const cands = squadOf(league, roll).filter((p) => feasibleSlots(p, formation, picks, pool).length);
     const p = rand(cands.slice(0, 5));
     picks[rand(feasibleSlots(p, formation, picks, pool)).id] = makePick(p, roll);
+  }
+  return { formation: formation.id, club, picks };
+}
+
+// ───────── 서버3 (올타임 슬롯): 시즌 없이 클럽 역대 선수 ─────────
+
+// 클럽 역대 선수: 포지션은 모든 시즌 합집합, OVR은 그 클럽에서의 최고 시즌 기준, 기록은 통산
+export function legendPlayers(league, teamId) {
+  const out = new Map();
+  for (const [season, rows] of Object.entries(league.ts[teamId] || {})) {
+    for (const [pid, ovr, mask, apps, goals, assists] of rows) {
+      const cur = out.get(pid);
+      if (!cur) {
+        out.set(pid, {
+          pid, name: league.players[pid] || String(pid), img: league.img?.[pid] || null,
+          ovr, mask, apps, goals, assists, season: Number(season),
+        });
+        continue;
+      }
+      cur.mask |= mask;
+      cur.apps += apps;
+      cur.goals += goals;
+      cur.assists += assists;
+      if (ovr > cur.ovr) {
+        cur.ovr = ovr;
+        cur.season = Number(season);
+      }
+    }
+  }
+  return out;
+}
+
+const shuffle = (a) => {
+  const b = a.slice();
+  for (let i = b.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [b[i], b[j]] = [b[j], b[i]];
+  }
+  return b;
+};
+
+// 빈 자리마다 서로 다른 선수를 랜덤으로 배정 (남은 자리를 모두 채우는 조합만)
+// 반환: { slotId: pick } 또는 null
+export function rollLegendCandidates(league, club, formation, picks) {
+  const players = legendPlayers(league, club.teamId);
+  const used = usedPids(picks);
+  const cand = shuffle([...players.values()].filter((p) => !used.has(p.pid)));
+  const open = shuffle(openSlots(formation, picks));
+  const masks = open.map((s) => acceptMask(s.pos));
+  const owner = new Array(cand.length).fill(-1); // 선수 → 자리
+  const slotOf = new Array(open.length).fill(-1); // 자리 → 선수
+  const assign = (si, seen) => {
+    for (let pi = 0; pi < cand.length; pi++) {
+      if (!(cand[pi].mask & masks[si]) || seen[pi]) continue;
+      seen[pi] = true;
+      if (owner[pi] === -1 || assign(owner[pi], seen)) {
+        owner[pi] = si;
+        slotOf[si] = pi;
+        return true;
+      }
+    }
+    return false;
+  };
+  for (let si = 0; si < open.length; si++) if (!assign(si, new Array(cand.length).fill(false))) return null;
+  const out = {};
+  open.forEach((slot, si) => {
+    const p = cand[slotOf[si]];
+    out[slot.id] = makePick(p, { ...club, season: p.season, seasonLabel: seasonLabel(p.season, club.calendar) });
+  });
+  return out;
+}
+
+// 테스트용 자동 생성 (서버3)
+export function autoDraftLegend(all, excludedKeys, base) {
+  const club = base?.club || rollClub(all, base?.formation ? formationById(base.formation) : null, excludedKeys);
+  if (!club) return null;
+  const league = all.find((l) => l.meta.id === club.league).data;
+  const formation = formationById(base?.formation || rand(allowedFormations(league, club.teamId)));
+  const picks = { ...(base?.picks || {}) };
+  while (openSlots(formation, picks).length) {
+    const c = rollLegendCandidates(league, club, formation, picks);
+    if (!c) break;
+    const best = Object.entries(c).sort((a, b) => b[1].ovr - a[1].ovr)[Math.floor(Math.random() * 2)] || Object.entries(c)[0];
+    picks[best[0]] = best[1];
   }
   return { formation: formation.id, club, picks };
 }

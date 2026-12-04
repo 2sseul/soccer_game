@@ -66,7 +66,9 @@ LEAGUES = {
     "AUS1": ("A리그", "호주", "🇦🇺"),
 }
 # 게임에 실제로 나오는 리그 (OVR 계산 기준 분포는 CORE 전체로 유지)
-ENABLED = ["GB1", "ES1", "L1", "IT1", "FR1"]
+ENABLED = ["GB1", "ES1", "L1", "IT1", "FR1", "NL1", "PO1", "BE1", "TR1"]
+# 챔피언스리그(본선, competition_id "CL") 경기를 한 번이라도 치른 클럽만 게임에 등장
+UCL_ONLY = True
 
 # 단일 연도 시즌 리그: 데이터의 season N = 실제 N+1 년 시즌 (화면에 "2025" 처럼 표시)
 CALENDAR = {"ARG1", "BRA1", "JAP1", "MLS1", "NO1", "RSK1", "SE1", "MEX1"}
@@ -99,6 +101,9 @@ vals = rd("player_valuations", ["player_id", "date", "market_value_in_eur"])
 
 # 1) 리그 소속: (club, season) 이 그 시즌 리그 경기를 치렀으면 해당 리그 팀
 lg = games[games.competition_id.isin(LEAGUES)]
+ucl = games[games.competition_id == "CL"]
+ucl_clubs = set(ucl.home_club_id) | set(ucl.away_club_id)
+print(f"UCL clubs: {len(ucl_clubs)}")
 membership = pd.concat([
     lg[["competition_id", "season", "home_club_id"]].rename(columns={"home_club_id": "club_id"}),
     lg[["competition_id", "season", "away_club_id"]].rename(columns={"away_club_id": "club_id"}),
@@ -163,6 +168,8 @@ league_index = []
 for lid in ENABLED:
     kname, country, flag = LEAGUES[lid]
     mem = membership[membership.competition_id == lid]
+    if UCL_ONLY:
+        mem = mem[mem.club_id.isin(ucl_clubs)]
     sub = ps.merge(mem[["club_id", "season"]], on=["club_id", "season"])
     if sub.empty:
         continue

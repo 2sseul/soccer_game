@@ -1,5 +1,5 @@
 import { TopBar } from '../components/ui.jsx';
-import { SERVERS, TEAM_COUNT } from '../game/store.js';
+import { SERVERS, teamCount } from '../game/store.js';
 import InstallGuide from '../components/InstallGuide.jsx';
 
 export default function ServerSelect({ root, onSelect }) {
@@ -16,7 +16,7 @@ export default function ServerSelect({ root, onSelect }) {
               ? st.wc.done
                 ? '월드컵 종료 · 결과 확인'
                 : '월드컵 진행 중'
-              : `${st.teams.length} / ${TEAM_COUNT}팀 완성`;
+              : `${st.teams.length} / ${teamCount(st)}팀 완성`;
             return (
               <button key={sv.id} className={`server-card server-${sv.id}`} onClick={() => onSelect(sv.id)}>
                 <div className="sv-top">

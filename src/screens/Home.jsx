@@ -1,20 +1,21 @@
 import { useState } from 'react';
 import TeamView from '../components/TeamView.jsx';
 import { Modal, Ovr, TopBar } from '../components/ui.jsx';
-import { SERVERS, TEAM_COUNT } from '../game/store.js';
-import { autoDraftClub, clubKey } from '../game/club.js';
+import { SERVERS, teamCount } from '../game/store.js';
+import { autoDraftClub, autoDraftLegend, clubKey } from '../game/club.js';
 import { autoDraft, teamOvr } from '../game/draft.js';
 import { loadAllLeagues } from '../game/data.js';
 import { getFx, setFx } from '../sfx.js';
 import { APP_VERSION } from '../components/UpdateToast.jsx';
-import { createWorldCup, currentStage, STAGE_NAME } from '../game/worldcup.js';
+import { createWorldCup, currentStage, groupCount, SIZES, STAGE_NAME } from '../game/worldcup.js';
 
 export default function Home({ state, update, reset, go, server, leaveServer }) {
-  const isClub = server === 's2';
   const { teams, draft, wc, history } = state;
+  const size = teamCount(state);
+  const canResize = teams.length === 0 && !draft && !wc;
   const [viewTeam, setViewTeam] = useState(null);
   const [settings, setSettings] = useState(false);
-  const full = teams.length >= TEAM_COUNT;
+  const full = teams.length >= size;
   const draftPicks = draft ? Object.keys(draft.picks).length : 0;
 
   const startDraft = () => {
@@ -37,7 +38,7 @@ export default function Home({ state, update, reset, go, server, leaveServer }) 
   } else if (full) {
     cta = (
       <button className="btn btn-gold btn-block" onClick={startWorldCup}>
-        🏆 32팀 완성! 월드컵 시작
+        🏆 {size}팀 완성! 월드컵 시작
       </button>
     );
   } else if (draft) {
@@ -68,14 +69,31 @@ export default function Home({ state, update, reset, go, server, leaveServer }) 
       <main className="page">
         <section className="hero">
           <div className="hero-count">
-            <b>{teams.length}</b> / {TEAM_COUNT}
+            <b>{teams.length}</b> / {size}
           </div>
           <div className="hero-label">
             팀 완성 · {SERVERS[server].title}
           </div>
           <div className="hero-bar">
-            <span style={{ width: `${(teams.length / TEAM_COUNT) * 100}%` }} />
+            <span style={{ width: `${(teams.length / size) * 100}%` }} />
           </div>
+          {canResize && (
+            <div className="size-pick">
+              <div className="size-label">대회 규모 (몇 팀으로 할까요?)</div>
+              <div className="size-btns">
+                {SIZES.map((n) => (
+                  <button
+                    key={n}
+                    className={`size-btn ${size === n ? 'on' : ''}`}
+                    onClick={() => update((s) => ({ ...s, size: n }))}
+                  >
+                    <b>{n}팀</b>
+                    <small>{groupCount(n) ? `조 ${groupCount(n)}개 → ${n / 2}강` : '바로 4강'}</small>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {cta}
           {history.length > 0 && (
             <button className="btn btn-ghost btn-block" onClick={() => go('history')}>
@@ -114,13 +132,13 @@ export default function Home({ state, update, reset, go, server, leaveServer }) 
         </Modal>
       )}
       {settings && (
-        <Settings state={state} update={update} reset={reset} isClub={isClub} onClose={() => setSettings(false)} />
+        <Settings state={state} update={update} reset={reset} server={server} onClose={() => setSettings(false)} />
       )}
     </>
   );
 }
 
-function Settings({ state, update, reset, isClub, onClose }) {
+function Settings({ state, update, reset, server, onClose }) {
   const [confirmReset, setConfirmReset] = useState(false);
   const [fx, setFxState] = useState(getFx());
   const toggleFx = (k) => {
@@ -128,7 +146,7 @@ function Settings({ state, update, reset, isClub, onClose }) {
     setFxState(getFx());
   };
   const [filling, setFilling] = useState('');
-  const remaining = TEAM_COUNT - state.teams.length;
+  const remaining = teamCount(state) - state.teams.length;
 
   // 테스트용: 남은 팀을 같은 규칙으로 자동 드래프트
   const autoFill = async () => {
@@ -140,9 +158,9 @@ function Settings({ state, update, reset, isClub, onClose }) {
       setFilling(`${i + 1} / ${remaining}`);
       await new Promise((r) => setTimeout(r)); // 진행 표시 갱신
       const no = state.teams.length + i + 1;
-      const base = i === 0 && state.draft?.formation ? state.draft : null;
-      if (isClub) {
-        const r = autoDraftClub(all, excluded, base);
+      const base = i === 0 && (state.draft?.formation || state.draft?.club) ? state.draft : null;
+      if (server === 's2' || server === 's3') {
+        const r = (server === 's3' ? autoDraftLegend : autoDraftClub)(all, excluded, base);
         if (!r) break;
         excluded.add(clubKey(r.club));
         made.push({
@@ -212,7 +230,7 @@ function Settings({ state, update, reset, isClub, onClose }) {
           )}
         </div>
         <p className="muted small">
-          데이터: transfermarkt-datasets (CC0) · 2013/14 ~ 2025/26 시즌. OVR은 시즌별 시장가치로 계산한 값이에요.
+          데이터: transfermarkt-datasets (CC0) · 2013/14 ~ 2025/26 시즌 · 9개 리그에서 챔피언스리그 본선에 나갔던 팀만. OVR은 시즌별 시장가치로 계산한 값이에요.
           <br />
           버전 {APP_VERSION}
         </p>

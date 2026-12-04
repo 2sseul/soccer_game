@@ -15,7 +15,7 @@ function Shirt({ state }) {
  * highlight: 강조할 슬롯 id Set (선수 배치 선택 중) — 그 외 빈 슬롯은 흐리게
  * glowOpen: 빈 슬롯 전부 강조 (드래프트 중)
  */
-export default function Pitch({ formationId, picks = {}, highlight, glowOpen, onSlotClick, compact }) {
+export default function Pitch({ formationId, picks = {}, highlight, glowOpen, onSlotClick, compact, candIds, selectedId }) {
   const f = formationById(formationId);
   if (!f) return null;
   return (
@@ -33,7 +33,8 @@ export default function Pitch({ formationId, picks = {}, highlight, glowOpen, on
         const hl = highlight?.has(s.id);
         const dim = highlight && !hl;
         const state = p ? 'filled' : hl || (glowOpen && !highlight) ? 'glow' : 'empty';
-        const clickable = !!onSlotClick && (highlight ? hl : true);
+        const cand = candIds?.has(s.id);
+        const clickable = !!onSlotClick && (candIds ? cand : highlight ? hl : true);
         // 누를 수 없는 자리는 버튼이 아닌 div 로: 비활성 버튼은 터치를 먹어서
         // 포메이션 카드처럼 피치를 감싼 버튼이 눌리지 않는 문제가 생김
         const Tag = clickable ? 'button' : 'div';
@@ -41,7 +42,7 @@ export default function Pitch({ formationId, picks = {}, highlight, glowOpen, on
           <Tag
             key={s.id}
             {...(clickable && { type: 'button', onClick: () => onSlotClick(s) })}
-            className={`slot ${dim ? 'slot-dim' : ''} ${clickable ? 'slot-click' : 'slot-static'}`}
+            className={`slot ${dim ? 'slot-dim' : ''} ${clickable ? 'slot-click' : 'slot-static'} ${cand ? 'slot-cand' : ''} ${selectedId === s.id ? 'slot-sel' : ''}`}
             style={{ left: `${s.x}%`, top: `${s.y}%` }}
           >
             {p && !compact ? (

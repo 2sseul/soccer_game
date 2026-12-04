@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import MatchDetail from '../components/MatchDetail.jsx';
 import TeamView from '../components/TeamView.jsx';
-import { BracketView, GroupsView } from '../components/WcViews.jsx';
+import { BracketView, GroupsView, Leaders, StatsView } from '../components/WcViews.jsx';
 import { Ovr, TopBar } from '../components/ui.jsx';
 import Burst from '../components/Burst.jsx';
 import { sfx } from '../sfx.js';
@@ -12,7 +12,8 @@ import {
 
 export default function WorldCup({ state, update, go }) {
   const wc = state.wc;
-  const [tab, setTab] = useState(currentStage(wc) === 'group' && !wc.done ? 'group' : 'ko');
+  const hasGroups = wc.groups.length > 0;
+  const [tab, setTab] = useState(wc.done ? 'stats' : currentStage(wc) === 'group' ? 'group' : 'ko');
   const [detail, setDetail] = useState(null);
   const next = nextMatch(wc);
   const no = state.history.length + 1;
@@ -28,7 +29,8 @@ export default function WorldCup({ state, update, go }) {
       else sfx.whistle();
     } else sfx.whistle();
     if (openPlayed && next) setDetail(played.matches.find((m) => m.id === next.id));
-    if (currentStage(played) !== 'group' || played.done) setTab('ko');
+    if (played.done) setTab('stats');
+    else if (currentStage(played) !== 'group') setTab('ko');
   };
 
   const finish = () => {
@@ -68,14 +70,21 @@ export default function WorldCup({ state, update, go }) {
         )}
 
         <div className="tabs tabs-wide">
-          <button className={`tab ${tab === 'group' ? 'on' : ''}`} onClick={() => setTab('group')}>
-            조별리그
-          </button>
+          {hasGroups && (
+            <button className={`tab ${tab === 'group' ? 'on' : ''}`} onClick={() => setTab('group')}>
+              조별리그
+            </button>
+          )}
           <button className={`tab ${tab === 'ko' ? 'on' : ''}`} onClick={() => setTab('ko')}>
             토너먼트
           </button>
+          <button className={`tab ${tab === 'stats' ? 'on' : ''}`} onClick={() => setTab('stats')}>
+            개인 기록
+          </button>
         </div>
-        {tab === 'group' ? <GroupsView wc={wc} onOpen={setDetail} /> : <BracketView wc={wc} onOpen={setDetail} />}
+        {tab === 'group' && hasGroups && <GroupsView wc={wc} onOpen={setDetail} />}
+        {tab === 'ko' && <BracketView wc={wc} onOpen={setDetail} />}
+        {tab === 'stats' && <StatsView wc={wc} />}
       </main>
       {detail && <MatchDetail match={detail} teams={wc.teams} onClose={() => setDetail(null)} />}
     </>
@@ -107,6 +116,7 @@ function Champion({ wc, onFinish }) {
         <span>🥈 {wc.teams[wc.runnerUp].name}</span>
         <span>🥉 {wc.teams[wc.third].name}</span>
       </div>
+      <Leaders wc={wc} />
       <TeamView team={champ} />
       <button className="btn btn-gold btn-block" onClick={onFinish}>
         기록 저장하고 팀 1부터 다시 만들기
