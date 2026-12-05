@@ -50,10 +50,23 @@ export function feasibleSlots(player, formation, picks, pool) {
   return open.filter((s) => acceptMask(s.pos) & player.mask && canFill(open.filter((o) => o !== s), pool, exclude));
 }
 
-// 이 클럽 선수로 11명을 다 채울 수 있는 포메이션들
+// 고를 수 있는 포메이션: 11명을 다 채울 수 있고,
+// 데이터에 minPerPos 가 있으면(국가대표) 포메이션의 모든 포지션에 그 포지션 선수가 minPerPos 명 이상
+function formationOk(f, pool, minPerPos) {
+  if (minPerPos) {
+    for (const pos of new Set(f.slots.map((s) => s.pos))) {
+      const m = acceptMask(pos);
+      let n = 0;
+      for (const mask of pool.values()) if (mask & m) n++;
+      if (n < minPerPos) return false;
+    }
+  }
+  return canFill(f.slots, pool, new Set());
+}
+
 export const allowedFormations = (league, teamId, legend = false) => {
   const pool = clubPool(league, teamId, legend);
-  return FORMATIONS.filter((f) => canFill(f.slots, pool, new Set())).map((f) => f.id);
+  return FORMATIONS.filter((f) => formationOk(f, pool, league.minPerPos)).map((f) => f.id);
 };
 
 // 리그 랜덤(같은 확률) → 팀 랜덤. 이미 만든 팀과, 11명을 다 채울 수 없는 팀은 제외
@@ -62,8 +75,8 @@ export function rollClub(all, formation, excludedKeys, legend = false) {
   const fillable = (data, tid) => {
     const pool = clubPool(data, tid, legend);
     return formation
-      ? canFill(formation.slots, pool, new Set())
-      : FORMATIONS.some((f) => canFill(f.slots, pool, new Set()));
+      ? formationOk(formation, pool, data.minPerPos)
+      : FORMATIONS.some((f) => formationOk(f, pool, data.minPerPos));
   };
   const leagues = all
     .map(({ meta, data }) => ({

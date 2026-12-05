@@ -239,17 +239,24 @@ cp = ps.merge(allm, on=["club_id", "season"])
 cp = cp[cp.player_id.isin(career_mask.index)]
 cit = _pinfo.set_index("player_id").country_of_citizenship.dropna().map(lambda c: ALIASES.get(c, c))
 cp = cp[cp.player_id.isin(cit.index)]
-# 국가대표 경력이 있는 선수만: Transfermarkt A매치 수 > 0 (2024년 이후 현역만 값이 있음)
-#   또는 위키데이터에 성인 남자 국가대표팀 소속 기록 (은퇴 선수 보충). 연령별·지역 대표팀은 제외
-_caps = rd("players", ["player_id", "international_caps"])
-capped = set(_caps[_caps.international_caps > 0].player_id)
-_wd = pd.read_csv(os.path.join(RAW, "wikidata_national_team.csv"), dtype=str).dropna()
-_wd = _wd[_wd.tm.str.fullmatch(r"\d+") & _wd.teamLabel.str.contains("men's national", case=False)]
-_wd = _wd[~_wd.teamLabel.str.contains(
-    r"under|U-?\d|olympic|amateur|youth|junior|autonomous|Catalonia|Basque|Galicia|Andalusia|Aragon|Corsica|Brittany",
-    case=False, regex=True)]
-capped |= set(_wd.tm.astype(int))
-cp = cp[cp.player_id.isin(capped)]
+# 성인 A대표 경력이 있는 선수만 (연령별 대표만 뛴 선수는 제외)
+#   1) 영어 위키백과 "<나라> men's international footballers" 분류 (scripts/fetch_internationals.py)
+#      → 나라도 이걸로 정함 (실제로 뛴 대표팀. 두 나라 이상이면 국적과 같은 쪽)
+#   2) 2024~26 성인 대표팀 대회(월드컵·아시안컵 등) 출전 명단 → 나라는 국적
+#   Transfermarkt 의 A매치 수(international_caps)는 연령별 대표 경기 수가 섞여 있어서 쓰지 않음
+_wi = pd.read_csv(os.path.join(RAW, "wiki_internationals.csv"))
+_wi = _wi.assign(country=_wi.country.map(lambda c: ALIASES.get(c, c)))
+nt_country = {}
+for pid, grp in _wi.groupby("tm_id"):
+    cs = list(grp.country)
+    nt_country[int(pid)] = cit.get(pid) if cit.get(pid) in cs else sorted(cs)[0]
+_ntg = set(rd("games", ["game_id", "competition_id"]).query("competition_id in @NT_COMPS").game_id)
+_ntl = rd("game_lineups", ["game_id", "player_id"])
+for pid in set(_ntl[_ntl.game_id.isin(_ntg)].player_id):
+    if int(pid) not in nt_country and pid in cit.index:
+        nt_country[int(pid)] = cit[pid]
+cit = pd.Series(nt_country)
+cp = cp[cp.player_id.isin(cit.index)]
 best = cp.sort_values(["ovr", "season"], ascending=[False, False]).drop_duplicates("player_id").set_index("player_id")
 tot = cp.groupby("player_id")[["apps", "goals", "assists"]].sum()
 nts, nteams, nflags, nplayers, nimgs, nbest, ncal = {}, {}, {}, {}, {}, {}, {}
@@ -264,23 +271,17 @@ for pid, b in best.iterrows():
         ncal[str(int(pid))] = 1
     if int(pid) in images:
         nimgs[str(int(pid))] = images[int(pid)]
-# 모든 포지션(GK~ST 12개)에 주 포지션 선수가 MIN_PER_POS 명 이상 있는 나라만 남김
+# 선수가 11명 미만인 나라는 뺌. 포지션별 인원 조건은 게임에서 포메이션마다 확인
+#   (포메이션의 어떤 포지션이든 그 포지션 선수가 MIN_PER_POS 명 미만이면 그 포메이션은 못 고름)
 MIN_PER_POS = 3
-
-
-def enough(ss):
-    rows = [r for v in ss.values() for r in v]
-    return all(sum(1 for r in rows if r[2] >> i & 1) >= MIN_PER_POS for i in range(len(POS)))
-
-
-for country in [c for c, ss in nts.items() if not enough(ss)]:
+for country in [c for c, ss in nts.items() if sum(len(v) for v in ss.values()) < 11]:
     del nts[country]
 for country in nts:
     kname, flag = NATIONS.get(country, (country, "🏳️"))
     nteams[country], nflags[country] = kname, flag
 keep = {str(r[0]) for ss in nts.values() for rows in ss.values() for r in rows}
 with open(os.path.join(OUT, "nations.json"), "w", encoding="utf-8") as f:
-    json.dump({"teams": nteams, "flags": nflags, "club": {k: v for k, v in nbest.items() if k in keep},
+    json.dump({"minPerPos": MIN_PER_POS, "teams": nteams, "flags": nflags, "club": {k: v for k, v in nbest.items() if k in keep},
                "cal": {k: v for k, v in ncal.items() if k in keep},
                "players": {k: v for k, v in nplayers.items() if k in keep},
                "img": {k: v for k, v in nimgs.items() if k in keep}, "ts": nts},
