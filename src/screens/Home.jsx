@@ -210,8 +210,8 @@ function Settings({ state, update, reset, server, onClose }) {
         </div>
         <div className="setting-item">
           <div>
-            <b>전체 초기화</b>
-            <p className="muted">모든 팀, 진행 중인 월드컵, 역대 기록이 지워져요.</p>
+            <b>{SERVERS[server].name} 초기화</b>
+            <p className="muted">이 서버의 모든 팀, 진행 중인 월드컵, 역대 기록이 지워져요. 다른 서버는 그대로예요.</p>
           </div>
           {confirmReset ? (
             <button

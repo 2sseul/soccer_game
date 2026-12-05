@@ -8,7 +8,7 @@ import History from './screens/History.jsx';
 import UpdateToast from './components/UpdateToast.jsx';
 
 export default function App() {
-  const { root, server, state, update, reset, selectServer } = useGameStore();
+  const { root, server, state, update, reset, resetServer, selectServer } = useGameStore();
   const [screen, setScreen] = useState('home');
 
   if (!server) {
@@ -16,6 +16,7 @@ export default function App() {
       <div className="app">
         <ServerSelect
           root={root}
+          onReset={resetServer}
           onSelect={(id) => {
             selectServer(id);
             setScreen('home');

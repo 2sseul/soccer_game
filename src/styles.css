@@ -453,6 +453,14 @@ h2, h3 { margin: 0; }
 .sv-title { font-size: 22px; font-weight: 900; }
 .sv-desc { font-size: 14px; color: #c3cdf0; line-height: 1.45; }
 .sv-hist { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.server-wrap { display: grid; gap: 6px; }
+.sv-reset-link {
+  justify-self: end; background: none; border: 0; padding: 2px 6px;
+  font-size: 12px; color: var(--muted); text-decoration: underline;
+}
+.sv-reset { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.sv-reset span { flex: 1; }
+.btn-sm { padding: 6px 10px; font-size: 12px; min-height: 0; }
 
 /* 홈 화면 추가 안내 */
 .install-guide {

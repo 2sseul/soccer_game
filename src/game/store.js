@@ -65,7 +65,9 @@ export function useGameStore() {
     [],
   );
   const reset = useCallback(() => setRoot((r) => ({ ...r, servers: { ...r.servers, [r.server]: EMPTY } })), []);
+  // 서버 선택 화면에서 특정 서버만 초기화 (다른 서버 저장은 그대로)
+  const resetServer = useCallback((id) => setRoot((r) => ({ ...r, servers: { ...r.servers, [id]: EMPTY } })), []);
   const selectServer = useCallback((id) => setRoot((r) => ({ ...r, server: id })), []);
 
-  return { root, server, state, update, reset, selectServer };
+  return { root, server, state, update, reset, resetServer, selectServer };
 }
