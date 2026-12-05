@@ -286,11 +286,24 @@ for country in nts:
     kname, flag = NATIONS.get(country, (country, "🏳️"))
     nteams[country], nflags[country] = kname, flag
 keep = {str(r[0]) for ss in nts.values() for rows in ss.values() for r in rows}
+# A매치 출전·골: Transfermarkt 값, 없으면(주로 은퇴 선수) 위키백과 infobox 의 A대표 줄 (fetch_intl_stats.py)
+# 도움은 공개 데이터에 없음
+nintl = {}
+_pl = rd("players", ["player_id", "international_caps", "international_goals"]).dropna(subset=["international_caps"])
+for pid, c, g in _pl.values:
+    if c > 0:
+        nintl[str(int(pid))] = [int(c), int(g or 0)]
+_ws = os.path.join(RAW, "wiki_intl_stats.csv")
+if os.path.exists(_ws):
+    for pid, c, g in pd.read_csv(_ws).values:
+        nintl.setdefault(str(int(pid)), [int(c), int(g)])
+print(f"nations: A-match stats for {sum(k in nintl for k in keep)}/{len(keep)} players")
 with open(os.path.join(OUT, "nations.json"), "w", encoding="utf-8") as f:
     json.dump({"minPerPos": MIN_PER_POS, "teams": nteams, "flags": nflags,
                "confed": {c: CONFED[c] for c in nts if c in CONFED}, "club": {k: v for k, v in nbest.items() if k in keep},
                "cal": {k: v for k, v in ncal.items() if k in keep},
                "w": {k: v for k, v in nw.items() if k in keep},
+               "intl": {k: v for k, v in nintl.items() if k in keep},
                "players": {k: v for k, v in nplayers.items() if k in keep},
                "img": {k: v for k, v in nimgs.items() if k in keep}, "ts": nts},
               f, ensure_ascii=False, separators=(",", ":"))

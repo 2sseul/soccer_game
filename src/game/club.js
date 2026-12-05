@@ -183,6 +183,7 @@ export function legendPlayers(league, teamId) {
           pid, name: league.players[pid] || String(pid), img: league.img?.[pid] || null,
           ovr, mask, apps, goals, assists, season: Number(season),
           club: league.club?.[pid] || null, // 국가대표: 최고 시즌의 소속 클럽
+          ...(league.intl ? { intl: league.intl[pid] || null } : {}), // 국가대표: [A매치 출전, 골]
         });
         continue;
       }

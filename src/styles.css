@@ -673,15 +673,6 @@ h2, h3 { margin: 0; }
 .live .live-feed { min-height: 120px; }
 .live-controls { flex-wrap: wrap; }
 
-/* 세트피스 키커 */
-.sp-editor { display: grid; gap: 14px; overflow-y: auto; }
-.sp-team { display: grid; gap: 8px; }
-.sp-row { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; }
-.sp-row select {
-  width: 100%; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.06);
-  color: inherit; font: inherit; font-weight: 600;
-}
-.sp-row select option { color: #111; }
 
 /* 우승 화면: 폭죽·긴 이름 때문에 화면이 좌우로 밀리지 않게 */
 html, body { overflow-x: clip; }
@@ -693,3 +684,6 @@ html, body { overflow-x: clip; }
 .leader-name, .leader-team { overflow-wrap: anywhere; }
 .champ-name { overflow-wrap: anywhere; }
 .update-toast span { min-width: 0; }
+
+/* 경기 중 페널티킥·프리킥 키커 선택 */
+.sp-pct { font-size: 18px; color: var(--gold); min-width: 48px; text-align: right; }

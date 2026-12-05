@@ -773,7 +773,12 @@ function LegendRound({ state, update, go, setDraft, server }) {
                       <div className="pr-name">{p.name}</div>
                       <div className="pr-meta">
                         <span className="pr-stats">
-                          최고 시즌 {p.club ? `${p.club} ` : ''}{p.seasonLabel} · 클럽 통산 {p.apps}경기 {p.goals}골 {p.assists}도움
+                          최고 시즌 {p.club ? `${p.club} ` : ''}{p.seasonLabel} ·{' '}
+                          {p.intl !== undefined
+                            ? p.intl
+                              ? `A매치 ${p.intl[0]}경기 ${p.intl[1]}골`
+                              : 'A매치 기록 없음'
+                            : `클럽 통산 ${p.apps}경기 ${p.goals}골 ${p.assists}도움`}
                         </span>
                       </div>
                     </div>

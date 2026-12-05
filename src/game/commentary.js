@@ -33,7 +33,11 @@ const GOAL_SET = {
   ck: [(s, a) => `${a}의 코너킥! ${s}의 헤더가 골망을 흔듭니다!`, (s, a) => `${a}의 코너킥, 문전 혼전 끝에 ${s} 마무리!`],
 };
 const MISS_SET = {
-  pk: { out: 'save', t: (s, gk) => `페널티킥! ${s}의 슈팅… 골키퍼 ${gk}, 막아냅니다!` },
+  pk: [
+    { out: 'save', t: (s, gk) => `페널티킥! ${s}의 슈팅… 골키퍼 ${gk}, 막아냅니다!` },
+    { out: 'wide', t: (s) => `페널티킥! ${s}의 슈팅이 골문을 벗어납니다! 실축!` },
+    { out: 'post', t: (s) => `페널티킥! ${s}의 슈팅, 골대를 맞고 나옵니다!` },
+  ],
   fk: [
     { out: 'block', t: (s) => `${s}의 프리킥, 수비벽에 막힙니다.` },
     { out: 'save', t: (s, gk) => `${s}의 날카로운 프리킥! 골키퍼 ${gk} 선방!` },
@@ -60,20 +64,32 @@ const FLAVOR = [
   (p) => `${p}의 롱패스, 전방을 노립니다.`,
 ];
 
-// 반환: [{ min, kind, side, text }] (kind: kickoff·goal·chance·flavor·half·ft·et·etft)
-export function buildFeed(result, ta, tb) {
+const ctx = (ta, tb) => {
   const L = [lineup(ta), lineup(tb)];
-  const name = [ta.name, tb.name];
-  const gk = (side) => (L[side].find((p) => p.pos === 'GK') || L[side][0]).name;
-  const shooter = (side) => weighted(L[side], (p) => W[p.pos][0] ** 1.5 * Math.max(1, p.ovr - 45)).name;
-  const mid = (side) => weighted(L[side], (p) => W[p.pos][1] * Math.max(1, p.ovr - 45)).name;
-  const end = result.et ? 120 : 90;
+  return {
+    L,
+    name: [ta.name, tb.name],
+    gk: (side) => (L[side].find((p) => p.pos === 'GK') || L[side][0]).name,
+    shooter: (side) => weighted(L[side], (p) => W[p.pos][0] ** 1.5 * Math.max(1, p.ovr - 45)).name,
+    mid: (side) => weighted(L[side], (p) => W[p.pos][1] * Math.max(1, p.ovr - 45)).name,
+  };
+};
 
-  const feed = [{ min: 0, kind: 'kickoff', side: null, text: `킥오프! ${name[0]} 대 ${name[1]}의 경기가 시작됩니다.` }];
-  for (const h of result.hot || []) {
-    feed.push({ min: 0, kind: 'flavor', side: h.side, order: 0.5, text: `오늘 ${h.name}의 몸놀림이 유난히 가벼워 보입니다.` });
+// 경기 한 구간(0~90분 또는 90~120분)의 중계 문장: 필드 골·코너킥 골, 놓친 슈팅, 분위기
+// 페널티킥·프리킥은 키커를 정한 뒤 oppLine 으로 따로 붙음
+// 반환: [{ min, kind, side, text }] (kind: kickoff·goal·chance·flavor·half·ft·et·etft)
+export function segmentFeed(st, ta, tb, from, to) {
+  const c = ctx(ta, tb);
+  const len = (to - from) / 90;
+  const feed = [];
+  if (from === 0) {
+    feed.push({ min: 0, kind: 'kickoff', side: null, text: `킥오프! ${c.name[0]} 대 ${c.name[1]}의 경기가 시작됩니다.` });
+    for (const h of st.hot || []) {
+      feed.push({ min: 0, kind: 'flavor', side: h.side, order: 0.5, text: `오늘 ${h.name}의 몸놀림이 유난히 가벼워 보입니다.` });
+    }
   }
-  for (const e of result.events) {
+  for (const e of st.events) {
+    if (e.min <= from || e.min > to || e.type === 'pk' || e.type === 'fk') continue;
     const text = e.type
       ? pick(GOAL_SET[e.type])(e.scorer, e.assist)
       : e.assist
@@ -81,44 +97,50 @@ export function buildFeed(result, ta, tb) {
         : pick(GOAL_SOLO)(e.scorer);
     feed.push({ min: e.min, kind: 'goal', side: e.side, text, scorer: e.scorer, assist: e.assist, set: e.type || null });
   }
-  // 골이 아닌 슈팅 = 기회 장면 (슈팅 수에 맞춤)
   [0, 1].forEach((side) => {
-    const goals = side === 0 ? result.ga : result.gb;
-    const misses = Math.max(0, (result.stats?.shots?.[side] || goals + 3) - goals);
+    const misses = poissonN(st.lam[side] * 4.5 * len) + (from === 0 ? 2 : 0);
     for (let i = 0; i < misses; i++) {
-      // 슈팅 4개 중 1개 정도는 세트피스 장면 (키커는 팀이 정한 선수)
-      const T = result.takers?.[side];
-      const r = Math.random();
-      if (T && r < 0.25) {
-        const type = r < 0.02 ? 'pk' : r < 0.12 ? 'fk' : 'ck';
-        const m = type === 'pk' ? MISS_SET.pk : pick(MISS_SET[type]);
-        const taker = T[type];
-        const h = shooter(side);
-        feed.push({
-          min: randMin(0, end), kind: 'chance', side, text: m.t(taker, gk(1 - side), h),
-          shooter: type === 'ck' ? h : taker, assist: type === 'ck' ? taker : null, out: m.out, set: type,
-        });
+      const min = randMin(from, to);
+      if (Math.random() < 0.15) {
+        const m = pick(MISS_SET.ck);
+        const taker = st.T[side].ck;
+        const h = c.shooter(side);
+        feed.push({ min, kind: 'chance', side, text: m.t(taker, c.gk(1 - side), h), shooter: h, assist: taker, out: m.out, set: 'ck' });
         continue;
       }
       const m = pick(MISS);
-      const sh = shooter(side);
-      feed.push({ min: randMin(0, end), kind: 'chance', side, text: m.t(sh, gk(1 - side)), shooter: sh, out: m.out });
+      const sh = c.shooter(side);
+      feed.push({ min, kind: 'chance', side, text: m.t(sh, c.gk(1 - side)), shooter: sh, out: m.out });
     }
   });
-  // 분위기 문장 몇 개
-  for (let i = 0; i < 4 + Math.floor(Math.random() * 3); i++) {
-    const side = Math.random() < (result.stats?.poss?.[0] ?? 50) / 100 ? 0 : 1;
-    feed.push({ min: randMin(0, end), kind: 'flavor', side, text: pick(FLAVOR)(mid(side)) });
+  for (let i = 0; i < Math.round((4 + Math.random() * 3) * len); i++) {
+    const side = Math.random() < st.poss / 100 ? 0 : 1;
+    feed.push({ min: randMin(from, to), kind: 'flavor', side, text: pick(FLAVOR)(c.mid(side)) });
   }
-  feed.push({ min: 45, kind: 'half', side: null, text: '전반전 종료 휘슬이 울립니다.', order: 1 });
-  feed.push({ min: 90, kind: 'ft', side: null, text: result.et ? '90분 종료! 승부는 연장전으로 갑니다.' : '경기 종료!', order: 1 });
-  if (result.et) {
-    feed.push({ min: 105, kind: 'half', side: null, text: '연장 전반 종료.', order: 1 });
-    feed.push({
-      min: 120, kind: 'etft', side: null, order: 1,
-      text: result.pending ? '연장전 종료! 승부차기로 승자를 가립니다.' : '연장전 종료!',
-    });
+  if (from === 0) feed.push({ min: 45, kind: 'half', side: null, text: '전반전 종료 휘슬이 울립니다.', order: 1 });
+  else feed.push({ min: 105, kind: 'half', side: null, text: '연장 전반 종료.', order: 1 });
+  return feed;
+}
+
+// 키커를 정한 페널티킥·프리킥 결과 문장
+export function oppLine(st, o, ta, tb) {
+  const c = ctx(ta, tb);
+  if (o.ok) {
+    return { min: o.min, kind: 'goal', side: o.side, order: 0.7, text: pick(GOAL_SET[o.type])(o.taker), scorer: o.taker, assist: null, set: o.type };
   }
-  // 같은 분이면 경기 문장 먼저, 휘슬은 그 분의 마지막
-  return feed.sort((a, b) => a.min - b.min || (a.order || 0) - (b.order || 0));
+  const m = pick(MISS_SET[o.type]);
+  return { min: o.min, kind: 'chance', side: o.side, order: 0.7, text: m.t(o.taker, c.gk(1 - o.side)), shooter: o.taker, out: m.out, set: o.type };
+}
+
+export const sortFeed = (feed) => feed.sort((a, b) => a.min - b.min || (a.order || 0) - (b.order || 0));
+
+function poissonN(l) {
+  const L = Math.exp(-l);
+  let k = 0;
+  let p = 1;
+  do {
+    k++;
+    p *= Math.random();
+  } while (p > L);
+  return k - 1;
 }

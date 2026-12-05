@@ -107,33 +107,48 @@ function gauss() {
 const withForm = (L) => L.map((p) => ({ ...p, base: p.ovr, ovr: p.ovr + Math.round(gauss() * FORM_SD) }));
 
 // ── 세트피스 ──
-// 기대득점의 일부는 세트피스(페널티킥·프리킥·코너킥)에서 나오고, 그 양은 키커 OVR 에 따라 달라짐
+// 코너킥은 자동(키커 OVR 만큼 득점 확률 조금 변화). 페널티킥·프리킥은 "기회"로 만들어 두고
+// 그 순간 찰 선수를 정하면(중계에서는 사용자가, 일괄 진행은 추천 선수가) 키커 OVR 로 성공 여부가 정해짐
 const OPEN_SHARE = 0.74; // 필드 플레이 몫
-const SET_XG = 0.33; // 키커 평균 OVR 78 일 때 세트피스 기대득점
-const K_SET = 0.035; // 키커 OVR 1 차이당 영향
-const SET_MIX = [['pk', 0.35], ['fk', 0.15], ['ck', 0.5]]; // 세트피스 골의 종류 비율
+const CK_XG = 0.165; // 키커 평균 OVR 78 일 때 코너킥 기대득점
+const K_SET = 0.035;
+const PK_RATE = 0.13; // 팀당 90분 페널티킥 기회
+const FK_RATE = 0.6; // 팀당 90분 직접 프리킥 기회 (골문 근처)
 const AERIAL = { ST: 1, CB: 0.9, DM: 0.4, CM: 0.35, AM: 0.3, LB: 0.3, RB: 0.3, LWB: 0.3, RWB: 0.3, LM: 0.25, RM: 0.25, LW: 0.25, RW: 0.25, GK: 0 };
 
-// 팀별 기본 키커 (사용자가 안 고르면): 프리킥 = 공격·중원 기여 × OVR, 코너킥 = 중원·측면, 페널티킥 = 공격
+// 성공 확률: 페널티킥 평균 76%, 직접 프리킥 평균 10% (키커 OVR 78 기준)
+export function setPieceChance(type, ovr) {
+  if (type === 'pk') return clamp(0.76 * Math.exp(0.012 * (ovr - 78)), 0.5, 0.92);
+  return clamp(0.1 * Math.exp(0.06 * (ovr - 78)), 0.03, 0.25);
+}
+
+// 추천 키커: 프리킥 = 공격·중원 기여 × OVR, 코너킥 = 중원·측면, 페널티킥 = 공격
+const takerScore = {
+  fk: (p) => (W[p.pos][0] + W[p.pos][1]) * p.ovr,
+  ck: (p) => (W[p.pos][1] + (WIDE.has(p.pos) ? 0.5 : 0)) * p.ovr,
+  pk: (p) => W[p.pos][0] * p.ovr,
+};
+export function rankTakers(L, type) {
+  return L.filter((p) => p.pos !== 'GK').sort((a, b) => takerScore[type](b) - takerScore[type](a));
+}
 export function defaultTakers(L) {
-  const best = (f) => L.filter((p) => p.pos !== 'GK').sort((a, b) => f(b) - f(a))[0]?.name || null;
-  return {
-    fk: best((p) => (W[p.pos][0] + W[p.pos][1]) * p.ovr),
-    ck: best((p) => (W[p.pos][1] + (WIDE.has(p.pos) ? 0.5 : 0)) * p.ovr),
-    pk: best((p) => W[p.pos][0] * p.ovr),
-  };
+  return { fk: rankTakers(L, 'fk')[0]?.name || null, ck: rankTakers(L, 'ck')[0]?.name || null, pk: rankTakers(L, 'pk')[0]?.name || null };
 }
-// 사용자가 고른 키커(team.setPieces) 우선, 없거나 라인업에 없으면 기본값
-export function takersOf(team, L = lineup(team)) {
-  const d = defaultTakers(L);
-  const sp = team.setPieces || {};
-  const ok = (n) => n && L.some((p) => p.name === n);
-  return { fk: ok(sp.fk) ? sp.fk : d.fk, ck: ok(sp.ck) ? sp.ck : d.ck, pk: ok(sp.pk) ? sp.pk : d.pk };
+export const takersOf = (team, L = lineup(team)) => defaultTakers(L);
+function ckXG(T, L) {
+  const ovr = L.find((p) => p.name === T.ck)?.ovr ?? 70;
+  return CK_XG * Math.exp(K_SET * (ovr - 78));
 }
-function setPieceXG(T, L) {
-  const ovr = (n) => L.find((p) => p.name === n)?.ovr ?? 70;
-  const q = 0.4 * ovr(T.pk) + 0.25 * ovr(T.fk) + 0.35 * ovr(T.ck);
-  return SET_XG * Math.exp(K_SET * (q - 78));
+let oppSeq = 0;
+function makeOpps(side, from, to, scale) {
+  const out = [];
+  for (const [type, rate] of [['pk', PK_RATE], ['fk', FK_RATE]]) {
+    const n = poisson(rate * scale);
+    for (let i = 0; i < n; i++) {
+      out.push({ id: `${Date.now().toString(36)}${(oppSeq++).toString(36)}`, side, type, min: from + 1 + Math.floor(Math.random() * (to - from)) });
+    }
+  }
+  return out;
 }
 
 // set: { p: 세트피스 골 확률, T: 키커 }
@@ -142,12 +157,8 @@ function goalEvents(n, side, L, from, to, set) {
   for (let i = 0; i < n; i++) {
     const min = from + 1 + Math.floor(Math.random() * (to - from));
     if (set && Math.random() < set.p) {
-      let r = Math.random();
-      const type = SET_MIX.find(([, w]) => (r -= w) <= 0)?.[0] || 'ck';
-      if (type === 'ck') {
-        const header = weighted(L.filter((p) => p.name !== set.T.ck), (p) => AERIAL[p.pos] * Math.max(1, p.ovr - 45));
-        out.push({ min, side, scorer: header.name, assist: set.T.ck, type });
-      } else out.push({ min, side, scorer: type === 'pk' ? set.T.pk : set.T.fk, assist: null, type });
+      const header = weighted(L.filter((p) => p.name !== set.T.ck), (p) => AERIAL[p.pos] * Math.max(1, p.ovr - 45));
+      out.push({ min, side, scorer: header.name, assist: set.T.ck, type: 'ck' });
       continue;
     }
     const scorer = weighted(L, (p) => W[p.pos][0] ** 1.5 * Math.max(1, p.ovr - 45));
@@ -223,57 +234,85 @@ export function finishWithPens(result, ta, tb, orders) {
   return { ...rest, pens, winner: pens.winner, mom: pickMom(result.events, La, Lb, pens.winner) };
 }
 
-// deferPens: 승부차기까지 가면 차지 않고 pending: true 로 반환 (키커를 직접 고르는 경기)
-export function playMatch(ta, tb, knockout, { deferPens = false } = {}) {
-  const La = withForm(lineup(ta));
-  const Lb = withForm(lineup(tb));
-  const Pa = profile(La);
-  const Pb = profile(Lb);
-  const Ta = takersOf(ta, La);
-  const Tb = takersOf(tb, Lb);
-  const sa = setPieceXG(Ta, La);
-  const sb = setPieceXG(Tb, Lb);
-  const oa = expectedGoals(Pa, Pb) * OPEN_SHARE;
-  const ob = expectedGoals(Pb, Pa) * OPEN_SHARE;
-  const la = oa + sa;
-  const lb = ob + sb;
-  const setA = { p: sa / la, T: Ta };
-  const setB = { p: sb / lb, T: Tb };
-
-  let ga = poisson(la);
-  let gb = poisson(lb);
-  const events = [...goalEvents(ga, 0, La, 0, 90, setA), ...goalEvents(gb, 1, Lb, 0, 90, setB)];
-  let et = false;
-  let pens = null;
-  if (knockout && ga === gb) {
-    et = true;
-    const ea = poisson(la / 3);
-    const eb = poisson(lb / 3);
-    events.push(...goalEvents(ea, 0, La, 90, 120, setA), ...goalEvents(eb, 1, Lb, 90, 120, setB));
-    ga += ea;
-    gb += eb;
-    if (ga === gb && !deferPens) pens = shootout(La, Lb);
-  }
-  events.sort((x, y) => x.min - y.min);
-
-  const winner = ga > gb ? 0 : gb > ga ? 1 : pens ? pens.winner : null;
-  const pending = knockout && winner === null;
-  const mult = et ? 4 / 3 : 1;
-  const poss = clamp(Math.round(50 + midEdge(Pa, Pb) * 1.8 + (Math.random() * 8 - 4)), 28, 72);
-  // 컨디션이 특히 좋은 선수 (중계용)
-  const hot = [La, Lb]
-    .map((L, side) => {
-      const p = L.slice().sort((x, y) => y.ovr - y.base - (x.ovr - x.base))[0];
-      return p.ovr - p.base >= 4 ? { side, name: p.name } : null;
-    })
-    .filter(Boolean);
-  const shots = [ga + poisson(la * 4.5 * mult) + 2, gb + poisson(lb * 4.5 * mult) + 2];
-
-  const mom = pickMom(events, La, Lb, winner);
-
+// ───────── 경기 진행 (단계별) ─────────
+// startMatch → (페널티킥·프리킥 기회마다 resolveOpp) → 90분에 동점이고 토너먼트면 addExtraTime → finalizeMatch
+// st 는 JSON 으로 저장 가능 (중계 중 앱을 닫아도 이어짐)
+export function startMatch(ta, tb, knockout) {
+  const L = [withForm(lineup(ta)), withForm(lineup(tb))];
+  const P = L.map(profile);
+  const T = L.map((x) => takersOf(null, x));
+  const lam = [];
+  const ckp = [];
+  const events = [];
+  [0, 1].forEach((side) => {
+    const ck = ckXG(T[side], L[side]);
+    lam[side] = expectedGoals(P[side], P[1 - side]) * OPEN_SHARE + ck;
+    ckp[side] = ck / lam[side];
+    events.push(...goalEvents(poisson(lam[side]), side, L[side], 0, 90, { p: ckp[side], T: T[side] }));
+  });
+  const poss = clamp(Math.round(50 + midEdge(P[0], P[1]) * 1.8 + (Math.random() * 8 - 4)), 28, 72);
+  const hot = L.map((x, side) => {
+    const p = x.slice().sort((a, b) => b.ovr - b.base - (a.ovr - a.base))[0];
+    return p.ovr - p.base >= 4 ? { side, name: p.name } : null;
+  }).filter(Boolean);
   return {
-    ga, gb, events, et, pens, winner, mom, hot, takers: [Ta, Tb],
-    ...(pending ? { pending: true } : {}),
-    stats: { poss: [poss, 100 - poss], shots, xg: [Math.round(la * mult * 100) / 100, Math.round(lb * mult * 100) / 100] },
+    knockout, L, T, lam, ckp, poss, hot, et: false,
+    events: events.sort((a, b) => a.min - b.min),
+    opps: [...makeOpps(0, 0, 90, 1), ...makeOpps(1, 0, 90, 1)].sort((a, b) => a.min - b.min),
   };
+}
+export const scoreOf = (st) => [0, 1].map((side) => st.events.filter((e) => e.side === side).length);
+
+// 기회 하나를 키커로 처리 (st 를 직접 바꿈). taker 가 없으면 추천 키커
+export function resolveOpp(st, id, taker) {
+  const o = st.opps.find((x) => x.id === id);
+  if (!o || o.taker) return st;
+  const L = st.L[o.side];
+  o.taker = (taker && L.some((p) => p.name === taker) && taker) || st.T[o.side][o.type];
+  o.ok = Math.random() < setPieceChance(o.type, L.find((p) => p.name === o.taker)?.ovr ?? 70);
+  if (o.ok) {
+    st.events.push({ min: o.min, side: o.side, scorer: o.taker, assist: null, type: o.type });
+    st.events.sort((a, b) => a.min - b.min);
+  }
+  return st;
+}
+export function addExtraTime(st) {
+  st.et = true;
+  [0, 1].forEach((side) => {
+    st.events.push(...goalEvents(poisson(st.lam[side] / 3), side, st.L[side], 90, 120, { p: st.ckp[side], T: st.T[side] }));
+    st.opps.push(...makeOpps(side, 90, 120, 1 / 3));
+  });
+  st.events.sort((a, b) => a.min - b.min);
+  st.opps.sort((a, b) => a.min - b.min);
+  return st;
+}
+export function finalizeMatch(st, { deferPens = false } = {}) {
+  const [ga, gb] = scoreOf(st);
+  const [La, Lb] = st.L;
+  const pens = st.knockout && ga === gb && !deferPens ? shootout(La, Lb) : null;
+  const winner = ga > gb ? 0 : gb > ga ? 1 : pens ? pens.winner : null;
+  const pending = st.knockout && winner === null;
+  const mult = st.et ? 4 / 3 : 1;
+  const missed = (side) => st.opps.filter((o) => o.side === side && o.taker && !o.ok).length;
+  const shots = [ga + poisson(st.lam[0] * 4.5 * mult) + 2 + missed(0), gb + poisson(st.lam[1] * 4.5 * mult) + 2 + missed(1)];
+  const xg = (side) => st.lam[side] * mult + st.opps.filter((o) => o.side === side).reduce((a, o) => a + (o.type === 'pk' ? 0.76 : 0.1), 0);
+  return {
+    ga, gb, events: st.events, et: st.et, pens, winner, mom: pickMom(st.events, La, Lb, winner), hot: st.hot,
+    takers: st.T, setPieces: st.opps.filter((o) => o.taker),
+    ...(pending ? { pending: true } : {}),
+    stats: { poss: [st.poss, 100 - st.poss], shots, xg: [Math.round(xg(0) * 100) / 100, Math.round(xg(1) * 100) / 100] },
+  };
+}
+
+// 한 번에 끝까지 (일괄 진행): 페널티킥·프리킥은 추천 키커
+// deferPens: 승부차기까지 가면 차지 않고 pending: true 로 반환
+export function playMatch(ta, tb, knockout, { deferPens = false } = {}) {
+  const st = startMatch(ta, tb, knockout);
+  for (const o of [...st.opps]) resolveOpp(st, o.id);
+  const [ga, gb] = scoreOf(st);
+  if (knockout && ga === gb) {
+    addExtraTime(st);
+    for (const o of st.opps.filter((x) => !x.taker)) resolveOpp(st, o.id);
+  }
+  return finalizeMatch(st, { deferPens });
 }

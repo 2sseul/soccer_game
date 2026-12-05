@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import MatchDetail from '../components/MatchDetail.jsx';
 import LiveMatch from '../components/LiveMatch.jsx';
-import SetPieceEditor from '../components/SetPieceEditor.jsx';
 import TeamView from '../components/TeamView.jsx';
 import { BracketView, GroupsView, Leaders, StatsView } from '../components/WcViews.jsx';
 import { Ovr, TopBar } from '../components/ui.jsx';
@@ -9,7 +8,8 @@ import Burst from '../components/Burst.jsx';
 import { sfx } from '../sfx.js';
 import { ratings } from '../game/sim.js';
 import {
-  archive, currentStage, finishLive, GROUP_NAMES, nextMatch, playAll, playStage, setLivePens, startLive, STAGE_NAME,
+  archive, currentStage, endLiveSegment, finishLive, GROUP_NAMES, nextMatch, playAll, playStage, resolveLive, setLivePens,
+  startLive, STAGE_NAME,
 } from '../game/worldcup.js';
 
 export default function WorldCup({ state, update, go }) {
@@ -18,9 +18,6 @@ export default function WorldCup({ state, update, go }) {
   const [tab, setTab] = useState(wc.done ? 'stats' : currentStage(wc) === 'group' ? 'group' : 'ko');
   const [detail, setDetail] = useState(null);
   const [showLive, setShowLive] = useState(!!wc.live);
-  const [setPieces, setSetPieces] = useState(false);
-  const saveSetPieces = (idx, sp) =>
-    update((s) => ({ ...s, wc: { ...s.wc, teams: s.wc.teams.map((t, i) => (i === idx ? { ...t, setPieces: sp } : t)) } }));
   const next = nextMatch(wc);
   const no = state.history.length + 1;
 
@@ -46,6 +43,16 @@ export default function WorldCup({ state, update, go }) {
       update((s) => ({ ...s, wc: started }));
     }
     setShowLive(true);
+  };
+  // 페널티킥·프리킥 키커 확정 → 그 자리에서 성공 여부 결정
+  const onSetPiece = (oppId, taker) => {
+    const next2 = resolveLive(wc, oppId, taker);
+    update((s) => ({ ...s, wc: next2 }));
+  };
+  // 90분·120분 종료 → 연장전 또는 결과 확정
+  const onSegmentEnd = () => {
+    const next2 = endLiveSegment(wc);
+    update((s) => ({ ...s, wc: next2 }));
   };
   const onPens = (orders) => {
     const withPens = setLivePens(wc, orders);
@@ -86,9 +93,6 @@ export default function WorldCup({ state, update, go }) {
               <button className="btn btn-gold" onClick={watch}>
                 {wc.live ? '📻 중계 이어 보기' : '📻 경기 시작 (문자중계)'}
               </button>
-              <button className="btn btn-ghost" disabled={!!wc.live} onClick={() => setSetPieces(true)}>
-                🎯 세트피스 키커
-              </button>
               <button className="btn btn-blue" disabled={!!wc.live} onClick={() => run(playStage)}>
                 ⏩ {STAGE_NAME[next.stage]} 모두 진행
               </button>
@@ -116,13 +120,6 @@ export default function WorldCup({ state, update, go }) {
         {tab === 'ko' && <BracketView wc={wc} onOpen={setDetail} />}
         {tab === 'stats' && <StatsView wc={wc} />}
       </main>
-      {setPieces && next && (
-        <SetPieceEditor
-          entries={[next.a, next.b].map((idx) => ({ idx, team: wc.teams[idx] }))}
-          onChange={saveSetPieces}
-          onClose={() => setSetPieces(false)}
-        />
-      )}
       {detail && <MatchDetail match={detail} teams={wc.teams} onClose={() => setDetail(null)} />}
       {wc.live && showLive && (
         <LiveMatch
@@ -132,6 +129,8 @@ export default function WorldCup({ state, update, go }) {
           teams={wc.teams}
           stageLabel={stageLabel(wc.matches.find((m) => m.id === wc.live.id))}
           onPens={onPens}
+          onSetPiece={onSetPiece}
+          onSegmentEnd={onSegmentEnd}
           onFinish={onLiveFinish}
           onHide={() => setShowLive(false)}
         />

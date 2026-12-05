@@ -1,10 +1,11 @@
 // 경기 문자중계: 미리 계산된 결과(wc.live)를 분 단위로 공개
+// 페널티킥·프리킥 기회가 오면 시계를 멈추고 찰 선수를 고름 → 그 선수 OVR 로 성공 여부가 정해짐
 // 승부차기까지 가면 양 팀 키커 5명을 고르고, 한 명씩 차는 장면을 보여 줌
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Ovr } from './ui.jsx';
 import PlayerPhoto from './PlayerPhoto.jsx';
 import PitchView from './PitchView.jsx';
-import { lineup, recommendedTakers } from '../game/sim.js';
+import { lineup, rankTakers, recommendedTakers, setPieceChance } from '../game/sim.js';
 import { sfx } from '../sfx.js';
 
 const SPEEDS = [1, 2, 4];
@@ -18,11 +19,11 @@ const COLORS = [
   { main: '#ef4444', gk: '#fde047' },
 ];
 
-export default function LiveMatch({ match, live, teams, stageLabel, onPens, onFinish, onHide }) {
+export default function LiveMatch({ match, live, teams, stageLabel, onPens, onSetPiece, onSegmentEnd, onFinish, onHide }) {
   const A = teams[match.a];
   const B = teams[match.b];
-  const r = live.result;
-  const end = r.et ? 120 : 90;
+  const r = live.result; // 경기가 끝나야 생김 (예전 버전에서 시작한 중계는 처음부터 있음)
+  const end = live.end ?? (r?.et ? 120 : 90);
   const [speed, setSpeed] = useState(1);
   const [clock, setClock] = useState(0);
   const [kicks, setKicks] = useState(0); // 공개한 승부차기 킥 수
@@ -31,10 +32,14 @@ export default function LiveMatch({ match, live, teams, stageLabel, onPens, onFi
   const [showPitch, setShowPitch] = useState(true);
   const seenGoals = useRef(0);
 
-  const playing = clock < end;
-  const needPick = !playing && r.pending && !live.orders;
+  const opps = live.st?.opps || [];
+  // 다음 분에 키커를 정해야 하는 페널티킥·프리킥이 있으면 시계를 멈춤
+  const oppNow = clock < end ? opps.find((o) => !o.taker && o.min <= clock + 1) : null;
+  const inMatch = clock < end || !r;
+  const playing = inMatch && !oppNow;
+  const needPick = !inMatch && r.pending && !live.orders;
   const kickSeq = useMemo(() => {
-    if (!r.pens?.seq) return [];
+    if (!r?.pens?.seq) return [];
     const out = [];
     const [a, b] = r.pens.seq;
     for (let i = 0; i < Math.max(a.length, b.length); i++) {
@@ -42,9 +47,9 @@ export default function LiveMatch({ match, live, teams, stageLabel, onPens, onFi
       if (b[i]) out.push({ side: 1, n: i + 1, ...b[i] });
     }
     return out;
-  }, [r.pens]);
-  const pensRunning = !playing && !needPick && kicks < kickSeq.length;
-  const done = !playing && !needPick && !pensRunning;
+  }, [r?.pens]);
+  const pensRunning = !inMatch && !needPick && kicks < kickSeq.length;
+  const done = !inMatch && !needPick && !pensRunning;
 
   // 시계 (이번 분에 골·슈팅 장면이 있으면 그만큼 더 기다림)
   const stepMs = useMemo(() => {
@@ -54,10 +59,21 @@ export default function LiveMatch({ match, live, teams, stageLabel, onPens, onFi
     return (MS_PER_MIN + extra) / speed;
   }, [clock, speed, live.feed, showPitch]);
   useEffect(() => {
-    if (!playing) return undefined;
+    if (!playing || clock >= end) return undefined;
     const t = setTimeout(() => setClock((c) => Math.min(end, c + 1)), stepMs);
     return () => clearTimeout(t);
   }, [clock, playing, stepMs, end]);
+  // 90분·120분: 연장전으로 갈지, 결과 확정할지 (한 구간에 한 번만)
+  const segDone = useRef(0);
+  useEffect(() => {
+    if (clock >= end && !r && segDone.current !== end) {
+      segDone.current = end;
+      onSegmentEnd();
+    }
+  }, [clock, end, r, onSegmentEnd]);
+  useEffect(() => {
+    if (oppNow) sfx.whistle();
+  }, [oppNow?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // 승부차기 한 명씩
   useEffect(() => {
     if (!pensRunning) return undefined;
@@ -84,12 +100,14 @@ export default function LiveMatch({ match, live, teams, stageLabel, onPens, onFi
     else sfx.stop();
   }, [kicks, kickSeq]);
   useEffect(() => {
-    if (done && r.pens) sfx.fanfare();
-  }, [done, r.pens]);
+    if (done && r?.pens) sfx.fanfare();
+  }, [done, r?.pens]);
 
+  // 건너뛰기: 다음 페널티킥·프리킥 직전까지, 없으면 이 구간 끝까지
+  const nextOpp = opps.find((o) => !o.taker && o.min > clock);
   const skip = () => {
     sfx.unlock();
-    if (playing) setClock(end);
+    if (inMatch) setClock(nextOpp ? Math.max(clock, nextOpp.min - 1) : end);
     else if (pensRunning) setKicks(kickSeq.length);
   };
 
@@ -103,7 +121,7 @@ export default function LiveMatch({ match, live, teams, stageLabel, onPens, onFi
     })),
   ].reverse();
 
-  const winnerName = r.winner === 0 ? A.name : r.winner === 1 ? B.name : null;
+  const winnerName = r?.winner === 0 ? A.name : r?.winner === 1 ? B.name : null;
 
   return (
     <div className="modal-bg live-bg">
@@ -115,22 +133,30 @@ export default function LiveMatch({ match, live, teams, stageLabel, onPens, onFi
           </button>
         </div>
         <div className="live-board">
-          <div className={`lb-team ${done && r.winner === 0 ? 'win' : ''}`}>
+          <div className={`lb-team ${done && r?.winner === 0 ? 'win' : ''}`}>
             <i className="lb-dot" style={{ background: COLORS[0].main }} /> {A.name}
           </div>
           <div className="lb-score">
             {score[0]} : {score[1]}
-            {r.pens && !playing && !needPick && (
+            {r?.pens && !inMatch && !needPick && (
               <small>
                 PK {pensScore[0]} : {pensScore[1]}
               </small>
             )}
           </div>
-          <div className={`lb-team ${done && r.winner === 1 ? 'win' : ''}`}>
+          <div className={`lb-team ${done && r?.winner === 1 ? 'win' : ''}`}>
             <i className="lb-dot" style={{ background: COLORS[1].main }} /> {B.name}
           </div>
           <div className="lb-clock">
-            {playing ? `${clock}'` : needPick ? '승부차기 키커 선택' : pensRunning ? '승부차기' : '종료'}
+            {oppNow
+              ? `${oppNow.min}' ${oppNow.type === 'pk' ? '페널티킥' : '프리킥'} 키커 선택`
+              : inMatch
+                ? `${clock}'`
+                : needPick
+                  ? '승부차기 키커 선택'
+                  : pensRunning
+                    ? '승부차기'
+                    : '종료'}
           </div>
         </div>
 
@@ -139,14 +165,25 @@ export default function LiveMatch({ match, live, teams, stageLabel, onPens, onFi
             teams={[A, B]}
             feed={live.feed}
             clock={clock}
-            playing={playing}
+            playing={inMatch}
             stepMs={stepMs}
             kick={pensRunning ? kickSeq[kicks] : null}
             kickMs={MS_PER_KICK / speed}
             colors={COLORS}
           />
         )}
-        {needPick ? (
+        {oppNow ? (
+          <SetPiecePicker
+            key={oppNow.id}
+            opp={oppNow}
+            team={oppNow.side === 0 ? A : B}
+            players={live.st.L[oppNow.side]}
+            onPick={(name) => {
+              sfx.select();
+              onSetPiece(oppNow.id, name);
+            }}
+          />
+        ) : needPick ? (
           <PenaltyPicker
             key={pickSide}
             team={pickSide === 0 ? A : B}
@@ -193,7 +230,7 @@ export default function LiveMatch({ match, live, teams, stageLabel, onPens, onFi
                     {showPitch ? '📝 중계만' : '🏟 경기장'}
                   </button>
                   <button className="btn btn-ghost btn-sm" onClick={skip}>
-                    ⏭ {playing ? (r.pending || r.pens ? '승부차기 직전까지' : '경기 끝까지') : '승부차기 끝까지'}
+                    ⏭ {inMatch ? (nextOpp ? '다음 세트피스까지' : end === 120 ? '연장 끝까지' : '90분까지') : '승부차기 끝까지'}
                   </button>
                 </>
               )}
@@ -250,6 +287,38 @@ function PenaltyPicker({ team, sideLabel, value, onChange, onConfirm }) {
           {value.length < 5 ? `${value.length}/5 선택` : '확정'}
         </button>
       </div>
+    </div>
+  );
+}
+
+// 페널티킥·프리킥 키커 고르기: 누르면 바로 차요. 성공 확률은 오늘 컨디션이 반영된 OVR 기준
+function SetPiecePicker({ opp, team, players, onPick }) {
+  const ranked = useMemo(() => rankTakers(players, opp.type), [players, opp.type]);
+  const label = opp.type === 'pk' ? '페널티킥' : '프리킥';
+  return (
+    <div className="pen-pick sp-pick">
+      <p className="hint center">
+        <b>
+          {opp.min}' {team.name} {label}!
+        </b>
+        <br />
+        <small className="muted">찰 선수를 고르세요. 오른쪽 숫자는 성공 확률이에요.</small>
+      </p>
+      <ul className="player-list">
+        {ranked.map((p, i) => (
+          <li key={p.slot}>
+            <button className={`player-row ${i === 0 ? 'selected' : ''}`} onClick={() => onPick(p.name)}>
+              <span className="cand-slot">{p.pos}</span>
+              <PlayerPhoto player={p} size={36} ring={false} />
+              <div className="pr-main">
+                <div className="pr-name">{p.name}</div>
+                <div className="pr-meta">{i === 0 ? '추천 · ' : ''}오늘 OVR {p.ovr}</div>
+              </div>
+              <b className="sp-pct">{Math.round(setPieceChance(opp.type, p.ovr) * 100)}%</b>
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

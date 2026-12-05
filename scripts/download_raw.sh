@@ -10,3 +10,4 @@ done
 
 # 성인 A대표 경력(서버4): 영어 위키백과 국가대표 분류 → 위키데이터 Transfermarkt ID (몇 분 걸림, 중간 결과는 data-raw/wiki_cache)
 python3 scripts/fetch_internationals.py data-raw
+python3 scripts/fetch_intl_stats.py data-raw

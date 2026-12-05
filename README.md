@@ -57,6 +57,8 @@ npm run build      # dist/ 에 정적 파일 생성 → 아무 정적 호스팅�
 - 성인 A대표 경력이 있는 선수만: 영어 위키백과 "<나라> men's international footballers" 분류(연령별 대표는 별도 분류라 제외)를 위키데이터의 Transfermarkt ID로 연결 (`scripts/fetch_internationals.py` → `data-raw/wiki_internationals.csv`, `npm run data:download` 가 받음) + 2024~26 성인 대표 대회 출전 명단. 나라는 실제로 뛴 대표팀 기준(두 곳 이상이면 국적과 같은 쪽).
 - Transfermarkt 의 A매치 수는 연령별 대표 경기가 섞여 있어서 쓰지 않는다.
 - 포메이션: 그 포메이션의 어떤 포지션이든 그 나라에 해당 포지션 선수가 2명 이하면 고를 수 없다 (`nations.json` 의 `minPerPos`). 고를 수 있는 포메이션이 하나도 없는 나라는 안 나온다 (71개국).
+- 후보 카드: 최고 시즌 클럽 + A매치 출전·골 (Transfermarkt, 없으면 위키백과 선수 정보의 A대표 줄 — `scripts/fetch_intl_stats.py`). A매치 도움은 공개 데이터가 없어서 표시 안 함.
+- 상위 리그 가중치: 최고 시즌 리그가 5대 리그면 4배, 네덜란드·포르투갈·벨기에·튀르키예면 2배 더 자주 후보로 나옴.
 - 대륙별 쿼터: 나라를 뽑을 때 남은 쿼터만큼의 확률로 대륙을 먼저 뽑음 (`CONFED_QUOTA`, `src/game/club.js`). 32팀 = 유럽 13 · 아프리카 5 · 남미 5 · 아시아 4 · 북중미 4 · 오세아니아 1 (2022년 비율, 아시아는 뽑을 수 있는 나라가 4개라 4). 16팀 = 7·3·2·2·2, 8팀 = 4·1·1·1·1, 4팀 = 유럽 2·아프리카 1·남미 1.
 - 조 편성: 한 조에 유럽 최대 2팀, 다른 대륙은 1팀 (`drawGroups`, `src/game/worldcup.js`).
 - OVR = 클럽 경력 최고 시즌, 포지션 = 클럽 경력 전체의 주 포지션, 기록 = 클럽 통산.
@@ -89,3 +91,8 @@ src/game/               규칙 로직 (positions, draft, sim, worldcup, store)
 src/screens/            홈 / 드래프트 / 월드컵 / 역대 기록
 src/components/         피치, 릴, 경기 상세 등
 ```
+
+### 세트피스 (경기 엔진)
+- 코너킥: 자동. 추천 키커 OVR 에 따라 코너킥 득점이 조금 달라짐.
+- 페널티킥(팀당 90분 0.13회)·직접 프리킥(0.6회)은 "기회"로 만들어 두고, 문자중계에서는 그 순간 시계를 멈추고 찰 선수를 고름. 성공 확률은 그날 컨디션이 반영된 키커 OVR 기준 (페널티킥 평균 76%, 프리킥 평균 10%). 일괄 진행은 추천 키커.
+- 그래서 중계 경기는 단계별로 진행: `startMatch` → `resolveOpp` → (90분 동점 토너먼트면) `addExtraTime` → `finalizeMatch` (`src/game/sim.js`, `startLive`/`resolveLive`/`endLiveSegment` in `src/game/worldcup.js`).

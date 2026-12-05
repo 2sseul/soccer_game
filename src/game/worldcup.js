@@ -1,5 +1,5 @@
-import { finishWithPens, playMatch } from './sim.js';
-import { buildFeed } from './commentary.js';
+import { addExtraTime, finalizeMatch, finishWithPens, playMatch, resolveOpp, scoreOf, startMatch } from './sim.js';
+import { oppLine, segmentFeed, sortFeed } from './commentary.js';
 
 export const GROUP_NAMES = 'ABCDEFGH';
 export const STAGE_NAME = { group: '조별리그', r16: '16강', qf: '8강', sf: '4강', third: '3·4위전', final: '결승' };
@@ -150,13 +150,51 @@ export function playNext(wc) {
 
 // 문자중계로 보는 다음 경기: 결과를 미리 계산해 wc.live 에 저장 (앱을 껐다 켜도 같은 결과)
 // 승부차기까지 가면 결과는 pending 으로 두고, 키커를 고른 뒤 finishLive 에서 마무리
+// 중계 경기: 단계별로 진행 (live.st = 경기 상태, live.feed = 지금까지 정해진 중계 문장, live.end = 90 또는 120)
+// 페널티킥·프리킥 기회마다 resolveLive 로 키커를 정하고, 시계가 끝에 닿으면 endLiveSegment
 export function startLive(wc) {
   const m = nextMatch(wc);
   if (!m) return wc;
   const ta = wc.teams[m.a];
   const tb = wc.teams[m.b];
-  const result = playMatch(ta, tb, m.stage !== 'group', { deferPens: true });
-  return { ...wc, live: { id: m.id, result, feed: buildFeed(result, ta, tb) } };
+  const st = startMatch(ta, tb, m.stage !== 'group');
+  return { ...wc, live: { id: m.id, st, feed: sortFeed(segmentFeed(st, ta, tb, 0, 90)), end: 90 } };
+}
+const liveTeams = (wc) => {
+  const m = wc.matches.find((x) => x.id === wc.live.id);
+  return [wc.teams[m.a], wc.teams[m.b]];
+};
+export function resolveLive(wc, oppId, taker) {
+  const live = structuredClone(wc.live);
+  resolveOpp(live.st, oppId, taker);
+  const o = live.st.opps.find((x) => x.id === oppId);
+  live.feed = sortFeed([...live.feed, oppLine(live.st, o, ...liveTeams(wc))]);
+  return { ...wc, live };
+}
+// 90분 또는 120분 종료: 토너먼트 동점이면 연장전 추가, 아니면 결과 확정 (승부차기는 키커를 고른 뒤)
+export function endLiveSegment(wc) {
+  const live = structuredClone(wc.live);
+  const [ta, tb] = liveTeams(wc);
+  for (const o of live.st.opps.filter((x) => !x.taker && x.min <= live.end)) {
+    resolveOpp(live.st, o.id);
+    live.feed.push(oppLine(live.st, o, ta, tb));
+  }
+  const [ga, gb] = scoreOf(live.st);
+  if (live.end === 90 && live.st.knockout && ga === gb) {
+    addExtraTime(live.st);
+    live.feed.push({ min: 90, kind: 'ft', side: null, order: 1, text: '90분 종료! 승부는 연장전으로 갑니다.' });
+    live.feed.push(...segmentFeed(live.st, ta, tb, 90, 120));
+    live.end = 120;
+  } else {
+    live.result = finalizeMatch(live.st, { deferPens: true });
+    live.feed.push(
+      live.end === 90
+        ? { min: 90, kind: 'ft', side: null, order: 1, text: '경기 종료!' }
+        : { min: 120, kind: 'etft', side: null, order: 1, text: live.result.pending ? '연장전 종료! 승부차기로 승자를 가립니다.' : '연장전 종료!' },
+    );
+  }
+  live.feed = sortFeed(live.feed);
+  return { ...wc, live };
 }
 
 // 승부차기 키커 순서 확정 → 승부차기 결과를 live 에 저장 (차는 장면은 화면에서 하나씩 공개)
