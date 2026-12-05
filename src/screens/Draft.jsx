@@ -25,7 +25,7 @@ export default function Draft({ state, update, go, server }) {
   const size = teamCount(state);
 
   if (clubMode && (!draft.club || (!draft.formation && !draft.clubOk))) {
-    return <ClubStage state={state} go={go} setDraft={setDraft} />;
+    return <ClubStage state={state} go={go} setDraft={setDraft} legend={server === 's3'} />;
   }
   if (!draft.formation) {
     return (
@@ -34,7 +34,7 @@ export default function Draft({ state, update, go, server }) {
           onBack={() => go('home')}
           title={`${draft.club ? draft.club.teamName : `팀 ${teamNo} / ${size}`} · 포메이션 선택`}
         />
-        <FormationPicker club={clubMode ? draft.club : null} onPick={(id) => setDraft({ formation: id })} />
+        <FormationPicker club={clubMode ? draft.club : null} legend={server === 's3'} onPick={(id) => setDraft({ formation: id })} />
       </>
     );
   }
@@ -46,7 +46,7 @@ export default function Draft({ state, update, go, server }) {
 }
 
 // 서버2·3: 처음 한 번 팀 돌리기 (이미 만든 팀 제외) → 결과 확인 후 포메이션 선택으로
-function ClubStage({ state, go, setDraft }) {
+function ClubStage({ state, go, setDraft, legend }) {
   const draft = state.draft;
   const club = draft.club;
   const teamNo = state.teams.length + 1;
@@ -62,7 +62,7 @@ function ClubStage({ state, go, setDraft }) {
     sfx.unlock();
     sfx.spin();
     const excluded = new Set(state.teams.map((t) => t.clubKey).filter(Boolean));
-    const c = rollClub(all, draft.formation ? formationById(draft.formation) : null, excluded);
+    const c = rollClub(all, draft.formation ? formationById(draft.formation) : null, excluded, legend);
     if (!c) {
       setError('더 이상 나올 수 있는 팀이 없어요.');
       return;
@@ -125,14 +125,14 @@ function ClubStage({ state, go, setDraft }) {
   );
 }
 
-function FormationPicker({ onPick, club }) {
+function FormationPicker({ onPick, club, legend }) {
   const [allowed, setAllowed] = useState(club ? null : FORMATIONS.map((f) => f.id));
   const [sel, setSel] = useState(FORMATIONS[0].id);
   useEffect(() => {
     if (!club) return;
     loadAllLeagues().then((all) => {
       const league = all.find((l) => l.meta.id === club.league)?.data;
-      const ok = league ? allowedFormations(league, club.teamId) : FORMATIONS.map((f) => f.id);
+      const ok = league ? allowedFormations(league, club.teamId, legend) : FORMATIONS.map((f) => f.id);
       setAllowed(ok);
       setSel(ok[0]);
     });

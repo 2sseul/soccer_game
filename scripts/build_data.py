@@ -118,7 +118,10 @@ lineups = lineups.merge(played, on=["game_id", "player_id"], how="left")
 lineups = lineups[(lineups.type == "starting_lineup") | (lineups.played == True)]  # noqa: E712
 lineups["bit"] = lineups.pos.map({p: 1 << i for i, p in enumerate(POS)})
 # 주 포지션: 그 포지션으로 뛴 경기 수가 많은 순서로 최대 MAX_POS 개 (동률이면 POS 순서)
+#   가장 많이 뛴 포지션은 항상 인정, 나머지는 전체 출전의 MIN_SHARE 이상 뛰었을 때만 인정
+#   (예: 알라바처럼 여러 자리를 고루 뛴 선수는 여러 개, 김민재처럼 CB만 뛴 선수는 CB 하나)
 MAX_POS = 3
+MIN_SHARE = 0.2
 POS_ORDER = {p: i for i, p in enumerate(POS)}
 
 
@@ -126,7 +129,9 @@ def top_mask(df, keys):
     cnt = df.groupby(keys + ["pos", "bit"]).size().rename("n").reset_index()
     cnt["ord"] = cnt.pos.map(POS_ORDER)
     cnt = cnt.sort_values(keys + ["n", "ord"], ascending=[True] * len(keys) + [False, True])
-    cnt = cnt.groupby(keys).head(MAX_POS)
+    cnt["rank"] = cnt.groupby(keys).cumcount()
+    cnt["share"] = cnt.n / cnt.groupby(keys).n.transform("sum")
+    cnt = cnt[(cnt["rank"] < MAX_POS) & ((cnt["rank"] == 0) | (cnt.share >= MIN_SHARE))]
     return cnt.groupby(keys).bit.sum().rename("mask").reset_index()
 
 

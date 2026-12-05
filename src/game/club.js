@@ -8,11 +8,14 @@ const rand = (arr) => arr[Math.floor(Math.random() * arr.length)];
 export const clubKey = (c) => `${c.league}:${c.teamId}`;
 
 // 그 클럽에서 뛴 모든 선수: pid → 모든 시즌 포지션 합집합
-export function clubPool(league, teamId) {
+// legend(서버3): 시즌 합집합 대신 그 클럽 전체 기간의 주 포지션
+export function clubPool(league, teamId, legend = false) {
   const pool = new Map();
   for (const rows of Object.values(league.ts[teamId] || {})) {
     for (const [pid, , mask] of rows) pool.set(pid, (pool.get(pid) || 0) | mask);
   }
+  const cm = legend && league.cm?.[teamId];
+  if (cm) for (const pid of pool.keys()) if (cm[pid]) pool.set(pid, cm[pid]);
   return pool;
 }
 
@@ -48,16 +51,16 @@ export function feasibleSlots(player, formation, picks, pool) {
 }
 
 // 이 클럽 선수로 11명을 다 채울 수 있는 포메이션들
-export const allowedFormations = (league, teamId) => {
-  const pool = clubPool(league, teamId);
+export const allowedFormations = (league, teamId, legend = false) => {
+  const pool = clubPool(league, teamId, legend);
   return FORMATIONS.filter((f) => canFill(f.slots, pool, new Set())).map((f) => f.id);
 };
 
 // 리그 랜덤(같은 확률) → 팀 랜덤. 이미 만든 팀과, 11명을 다 채울 수 없는 팀은 제외
 // formation 이 없으면(팀 먼저 → 포메이션은 나중) 어느 포메이션이든 하나라도 채울 수 있으면 OK
-export function rollClub(all, formation, excludedKeys) {
+export function rollClub(all, formation, excludedKeys, legend = false) {
   const fillable = (data, tid) => {
-    const pool = clubPool(data, tid);
+    const pool = clubPool(data, tid, legend);
     return formation
       ? canFill(formation.slots, pool, new Set())
       : FORMATIONS.some((f) => canFill(f.slots, pool, new Set()));
@@ -190,10 +193,10 @@ export function rollLegendCandidates(league, club, formation, picks) {
 
 // 테스트용 자동 생성 (서버3)
 export function autoDraftLegend(all, excludedKeys, base) {
-  const club = base?.club || rollClub(all, base?.formation ? formationById(base.formation) : null, excludedKeys);
+  const club = base?.club || rollClub(all, base?.formation ? formationById(base.formation) : null, excludedKeys, true);
   if (!club) return null;
   const league = all.find((l) => l.meta.id === club.league).data;
-  const formation = formationById(base?.formation || rand(allowedFormations(league, club.teamId)));
+  const formation = formationById(base?.formation || rand(allowedFormations(league, club.teamId, true)));
   const picks = { ...(base?.picks || {}) };
   while (openSlots(formation, picks).length) {
     const c = rollLegendCandidates(league, club, formation, picks);
