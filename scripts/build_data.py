@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, os.path.dirname(__file__))
-from nations_ko import ALIASES, NATIONS  # noqa: E402
+from nations_ko import ALIASES, CONFED, NATIONS  # noqa: E402
 
 RAW, OUT = sys.argv[1], sys.argv[2]
 
@@ -259,7 +259,10 @@ cit = pd.Series(nt_country)
 cp = cp[cp.player_id.isin(cit.index)]
 best = cp.sort_values(["ovr", "season"], ascending=[False, False]).drop_duplicates("player_id").set_index("player_id")
 tot = cp.groupby("player_id")[["apps", "goals", "assists"]].sum()
-nts, nteams, nflags, nplayers, nimgs, nbest, ncal = {}, {}, {}, {}, {}, {}, {}
+nts, nteams, nflags, nplayers, nimgs, nbest, ncal, nw = {}, {}, {}, {}, {}, {}, {}, {}
+# 상위 리그 가중치: 최고 시즌을 보낸 리그 기준으로 후보에 더 자주 나옴 (5대 리그 4배, 그다음 4개 리그 2배)
+TIER_W = {"GB1": 4, "ES1": 4, "L1": 4, "IT1": 4, "FR1": 4, "NL1": 2, "PO1": 2, "BE1": 2, "TR1": 2}
+cs_league = {(int(c), int(se)): comp for comp, se, c in membership[["competition_id", "season", "club_id"]].values}
 for pid, b in best.iterrows():
     country = cit[pid]
     t = tot.loc[pid]
@@ -269,6 +272,9 @@ for pid, b in best.iterrows():
     nbest[str(int(pid))] = club_names.get(b.club_id, "")
     if (int(b.club_id), int(b.season)) in cal_cs:
         ncal[str(int(pid))] = 1
+    w = TIER_W.get(cs_league.get((int(b.club_id), int(b.season))), 1)
+    if w != 1:
+        nw[str(int(pid))] = w
     if int(pid) in images:
         nimgs[str(int(pid))] = images[int(pid)]
 # 선수가 11명 미만인 나라는 뺌. 포지션별 인원 조건은 게임에서 포메이션마다 확인
@@ -281,8 +287,10 @@ for country in nts:
     nteams[country], nflags[country] = kname, flag
 keep = {str(r[0]) for ss in nts.values() for rows in ss.values() for r in rows}
 with open(os.path.join(OUT, "nations.json"), "w", encoding="utf-8") as f:
-    json.dump({"minPerPos": MIN_PER_POS, "teams": nteams, "flags": nflags, "club": {k: v for k, v in nbest.items() if k in keep},
+    json.dump({"minPerPos": MIN_PER_POS, "teams": nteams, "flags": nflags,
+               "confed": {c: CONFED[c] for c in nts if c in CONFED}, "club": {k: v for k, v in nbest.items() if k in keep},
                "cal": {k: v for k, v in ncal.items() if k in keep},
+               "w": {k: v for k, v in nw.items() if k in keep},
                "players": {k: v for k, v in nplayers.items() if k in keep},
                "img": {k: v for k, v in nimgs.items() if k in keep}, "ts": nts},
               f, ensure_ascii=False, separators=(",", ":"))

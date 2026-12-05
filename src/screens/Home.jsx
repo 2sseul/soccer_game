@@ -2,7 +2,7 @@ import { useState } from 'react';
 import TeamView from '../components/TeamView.jsx';
 import { Modal, Ovr, TopBar } from '../components/ui.jsx';
 import { SERVERS, isClubServer, isLegendServer, teamCount } from '../game/store.js';
-import { autoDraftClub, autoDraftLegend, clubKey } from '../game/club.js';
+import { autoDraftClub, autoDraftLegend, clubKey, remainingQuota } from '../game/club.js';
 import { autoDraft, teamOvr } from '../game/draft.js';
 import { loadPool } from '../game/data.js';
 import { getFx, setFx } from '../sfx.js';
@@ -160,7 +160,9 @@ function Settings({ state, update, reset, server, onClose }) {
       const no = state.teams.length + i + 1;
       const base = i === 0 && (state.draft?.formation || state.draft?.club) ? state.draft : null;
       if (isClubServer(server)) {
-        const r = (isLegendServer(server) ? autoDraftLegend : autoDraftClub)(all, excluded, base);
+        const quota =
+          server === 's4' ? remainingQuota(teamCount(state), [...state.teams, ...made], all[0]?.data.confed) : null;
+        const r = isLegendServer(server) ? autoDraftLegend(all, excluded, base, quota) : autoDraftClub(all, excluded, base);
         if (!r) break;
         excluded.add(clubKey(r.club));
         made.push({

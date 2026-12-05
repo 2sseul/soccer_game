@@ -13,7 +13,7 @@ import {
 import { isClubServer, isLegendServer, teamCount } from '../game/store.js';
 import { openSlots } from '../game/draft.js';
 import {
-  allowedFormations, clubKey, clubPool, clubSeasonLabels, feasibleSlots, rollClub, rollClubSeason,
+  allowedFormations, clubKey, clubPool, clubSeasonLabels, CONFED_NAME, feasibleSlots, remainingQuota, rollClub, rollClubSeason,
   rollLegendCandidates,
 } from '../game/club.js';
 
@@ -64,7 +64,8 @@ function ClubStage({ state, go, setDraft, server }) {
     sfx.unlock();
     sfx.spin();
     const excluded = new Set(state.teams.map((t) => t.clubKey).filter(Boolean));
-    const c = rollClub(all, draft.formation ? formationById(draft.formation) : null, excluded, legend);
+    const quota = nation ? remainingQuota(teamCount(state), state.teams, all[0]?.data.confed) : null;
+    const c = rollClub(all, draft.formation ? formationById(draft.formation) : null, excluded, legend, quota);
     if (!c) {
       setError('더 이상 나올 수 있는 팀이 없어요.');
       return;
@@ -103,7 +104,7 @@ function ClubStage({ state, go, setDraft, server }) {
           {club && !spinning ? (
             <>
               <div className="roll-caption">
-                {club.flag} {nation ? club.teamName : club.leagueName}
+                {club.flag} {nation ? `${club.teamName}${club.confed ? ` · ${CONFED_NAME[club.confed]}` : ''}` : club.leagueName}
               </div>
               <p className="hint center">{nation ? '이 나라 국적 선수로만 11명을 채워요.' : '이 팀에서 뛰었던 선수로만 11명을 채워요.'}</p>
               <button className="btn btn-gold btn-block" onClick={() => setDraft({ clubOk: true })}>
@@ -114,7 +115,12 @@ function ClubStage({ state, go, setDraft, server }) {
             <>
               <p className="hint center">
                 {nation
-                  ? '나라는 이번 한 번만 정해지고 다시 돌릴 수 없어요. 이미 만든 나라는 나오지 않아요.'
+                  ? `나라는 이번 한 번만 정해지고 다시 돌릴 수 없어요. 이미 만든 나라는 나오지 않고, 실제 월드컵처럼 대륙별 쿼터에 맞춰 나와요.${
+                      all ? ` 남은 쿼터: ${Object.entries(remainingQuota(teamCount(state), state.teams, all[0]?.data.confed))
+                        .filter(([, n]) => n > 0)
+                        .map(([c, n]) => `${CONFED_NAME[c]} ${n}`)
+                        .join(' · ')}` : ''
+                    }`
                   : '팀은 이번 한 번만 정해지고 다시 돌릴 수 없어요. 챔피언스리그에 나갔던 팀만 나오고, 이미 만든 팀은 나오지 않아요.'}
               </p>
               <button className="btn btn-gold btn-block spin-btn" disabled={!all || spinning} onClick={spin}>

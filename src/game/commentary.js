@@ -25,8 +25,25 @@ const GOAL_SOLO = [
   (s) => `${s}의 중거리 슈팅! 골대 구석에 꽂힙니다!`,
   (s) => `${s}, 수비 두 명을 제치고 직접 해결합니다!`,
   (s) => `세컨드 볼을 잡은 ${s}, 지체 없이 때려 넣습니다!`,
-  (s) => `${s}의 프리킥! 벽을 넘어 그대로 들어갑니다!`,
+  (s) => `${s}, 골키퍼와 1대1 찬스에서 침착하게 마무리!`,
 ];
+const GOAL_SET = {
+  pk: [(s) => `페널티킥! 키커 ${s}, 골키퍼를 속이고 성공시킵니다!`, (s) => `페널티킥! ${s}의 강한 슈팅이 골문 구석으로!`],
+  fk: [(s) => `${s}의 직접 프리킥! 벽을 넘어 골문 구석에 꽂힙니다!`, (s) => `프리킥 키커 ${s}, 감아 찬 공이 그대로 골!`],
+  ck: [(s, a) => `${a}의 코너킥! ${s}의 헤더가 골망을 흔듭니다!`, (s, a) => `${a}의 코너킥, 문전 혼전 끝에 ${s} 마무리!`],
+};
+const MISS_SET = {
+  pk: { out: 'save', t: (s, gk) => `페널티킥! ${s}의 슈팅… 골키퍼 ${gk}, 막아냅니다!` },
+  fk: [
+    { out: 'block', t: (s) => `${s}의 프리킥, 수비벽에 막힙니다.` },
+    { out: 'save', t: (s, gk) => `${s}의 날카로운 프리킥! 골키퍼 ${gk} 선방!` },
+    { out: 'wide', t: (s) => `${s}의 프리킥, 크로스바를 살짝 넘어갑니다.` },
+  ],
+  ck: [
+    { out: 'wide', t: (s, gk, h) => `${s}의 코너킥, ${h}의 헤더가 빗나갑니다.` },
+    { out: 'save', t: (s, gk) => `${s}의 코너킥, 골키퍼 ${gk}, 펀칭으로 걷어냅니다.` },
+  ],
+};
 // out: 경기장 연출용 결과 (save 선방 · wide 빗나감 · post 골대 · block 수비 맞고)
 const MISS = [
   { out: 'save', t: (s, gk) => `${s}의 슈팅! 골키퍼 ${gk}, 몸을 날려 막아냅니다.` },
@@ -57,14 +74,32 @@ export function buildFeed(result, ta, tb) {
     feed.push({ min: 0, kind: 'flavor', side: h.side, order: 0.5, text: `오늘 ${h.name}의 몸놀림이 유난히 가벼워 보입니다.` });
   }
   for (const e of result.events) {
-    const text = e.assist ? pick(GOAL_ASSIST)(e.scorer, e.assist) : pick(GOAL_SOLO)(e.scorer);
-    feed.push({ min: e.min, kind: 'goal', side: e.side, text, scorer: e.scorer, assist: e.assist });
+    const text = e.type
+      ? pick(GOAL_SET[e.type])(e.scorer, e.assist)
+      : e.assist
+        ? pick(GOAL_ASSIST)(e.scorer, e.assist)
+        : pick(GOAL_SOLO)(e.scorer);
+    feed.push({ min: e.min, kind: 'goal', side: e.side, text, scorer: e.scorer, assist: e.assist, set: e.type || null });
   }
   // 골이 아닌 슈팅 = 기회 장면 (슈팅 수에 맞춤)
   [0, 1].forEach((side) => {
     const goals = side === 0 ? result.ga : result.gb;
     const misses = Math.max(0, (result.stats?.shots?.[side] || goals + 3) - goals);
     for (let i = 0; i < misses; i++) {
+      // 슈팅 4개 중 1개 정도는 세트피스 장면 (키커는 팀이 정한 선수)
+      const T = result.takers?.[side];
+      const r = Math.random();
+      if (T && r < 0.25) {
+        const type = r < 0.02 ? 'pk' : r < 0.12 ? 'fk' : 'ck';
+        const m = type === 'pk' ? MISS_SET.pk : pick(MISS_SET[type]);
+        const taker = T[type];
+        const h = shooter(side);
+        feed.push({
+          min: randMin(0, end), kind: 'chance', side, text: m.t(taker, gk(1 - side), h),
+          shooter: type === 'ck' ? h : taker, assist: type === 'ck' ? taker : null, out: m.out, set: type,
+        });
+        continue;
+      }
       const m = pick(MISS);
       const sh = shooter(side);
       feed.push({ min: randMin(0, end), kind: 'chance', side, text: m.t(sh, gk(1 - side)), shooter: sh, out: m.out });

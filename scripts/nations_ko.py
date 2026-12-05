@@ -42,3 +42,27 @@ NATIONS = {
 }
 # 같은 나라의 다른 표기 → 하나로 합침
 ALIASES = {"Turkey": "Türkiye"}
+
+# 대륙 연맹 (서버4 월드컵 대륙별 쿼터·조 편성용)
+_C = {
+    "UEFA": "Spain Italy France England Ukraine Russia Netherlands Germany Turkey Türkiye Greece Portugal Belgium Denmark Scotland "
+            "Serbia Sweden Poland Croatia|Czech Republic|Romania Norway Austria Switzerland Ireland|Bosnia-Herzegovina|Slovakia Slovenia "
+            "Albania Wales Israel Georgia Hungary Kosovo|Northern Ireland|Montenegro Iceland Finland Belarus Bulgaria|North Macedonia|"
+            "Armenia Lithuania Moldova Azerbaijan Cyprus Kazakhstan Latvia Estonia|Faroe Islands|Luxembourg Malta Gibraltar Andorra|San Marino",
+    "CAF": "Nigeria Senegal Ghana Morocco|Cote d'Ivoire|Cameroon Algeria Mali|DR Congo|Tunisia|Cape Verde|South Africa|Guinea Egypt|"
+           "The Gambia|Angola Guinea-Bissau|Burkina Faso|Uganda Comoros Congo Libya Ethiopia Togo Gabon|Sierra Leone|Benin Zimbabwe Liberia "
+           "Kenya Zambia Mozambique Burundi|Equatorial Guinea|Madagascar|Central African Republic|Mauritania Niger",
+    "AFC": "Japan|Korea, South|Saudi Arabia|Australia Iran Iraq Thailand Uzbekistan China Qatar|Chinese Taipei|India Oman|United Arab Emirates|"
+           "Vietnam Jordan Philippines Malaysia Lebanon Indonesia Syria Singapore Hongkong Kyrgyzstan Tajikistan",
+    "CONMEBOL": "Brazil Argentina Colombia Uruguay Paraguay Chile Venezuela Ecuador Peru Bolivia",
+    "CONCACAF": "United States|Mexico Canada|Costa Rica|Jamaica Honduras Panama Suriname Haiti Curacao|El Salvador|"
+                "Dominican Republic|Guatemala Nicaragua|Puerto Rico|Guadeloupe Martinique Belize|Trinidad and Tobago",
+    "OFC": "New Zealand",
+}
+CONFED = {}
+for _conf, _s in _C.items():
+    for _chunk in _s.split("|"):
+        # "|" 로 감싼 건 띄어쓰기 있는 이름 하나, 나머지는 공백으로 나눔
+        names = [_chunk] if (" " in _chunk.strip() and _chunk == _chunk.strip() and _chunk in NATIONS) else _chunk.split()
+        for _n in names:
+            CONFED[_n] = _conf

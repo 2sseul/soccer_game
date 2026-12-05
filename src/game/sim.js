@@ -106,15 +106,56 @@ function gauss() {
 }
 const withForm = (L) => L.map((p) => ({ ...p, base: p.ovr, ovr: p.ovr + Math.round(gauss() * FORM_SD) }));
 
-function goalEvents(n, side, L, from, to) {
+// ── 세트피스 ──
+// 기대득점의 일부는 세트피스(페널티킥·프리킥·코너킥)에서 나오고, 그 양은 키커 OVR 에 따라 달라짐
+const OPEN_SHARE = 0.74; // 필드 플레이 몫
+const SET_XG = 0.33; // 키커 평균 OVR 78 일 때 세트피스 기대득점
+const K_SET = 0.035; // 키커 OVR 1 차이당 영향
+const SET_MIX = [['pk', 0.35], ['fk', 0.15], ['ck', 0.5]]; // 세트피스 골의 종류 비율
+const AERIAL = { ST: 1, CB: 0.9, DM: 0.4, CM: 0.35, AM: 0.3, LB: 0.3, RB: 0.3, LWB: 0.3, RWB: 0.3, LM: 0.25, RM: 0.25, LW: 0.25, RW: 0.25, GK: 0 };
+
+// 팀별 기본 키커 (사용자가 안 고르면): 프리킥 = 공격·중원 기여 × OVR, 코너킥 = 중원·측면, 페널티킥 = 공격
+export function defaultTakers(L) {
+  const best = (f) => L.filter((p) => p.pos !== 'GK').sort((a, b) => f(b) - f(a))[0]?.name || null;
+  return {
+    fk: best((p) => (W[p.pos][0] + W[p.pos][1]) * p.ovr),
+    ck: best((p) => (W[p.pos][1] + (WIDE.has(p.pos) ? 0.5 : 0)) * p.ovr),
+    pk: best((p) => W[p.pos][0] * p.ovr),
+  };
+}
+// 사용자가 고른 키커(team.setPieces) 우선, 없거나 라인업에 없으면 기본값
+export function takersOf(team, L = lineup(team)) {
+  const d = defaultTakers(L);
+  const sp = team.setPieces || {};
+  const ok = (n) => n && L.some((p) => p.name === n);
+  return { fk: ok(sp.fk) ? sp.fk : d.fk, ck: ok(sp.ck) ? sp.ck : d.ck, pk: ok(sp.pk) ? sp.pk : d.pk };
+}
+function setPieceXG(T, L) {
+  const ovr = (n) => L.find((p) => p.name === n)?.ovr ?? 70;
+  const q = 0.4 * ovr(T.pk) + 0.25 * ovr(T.fk) + 0.35 * ovr(T.ck);
+  return SET_XG * Math.exp(K_SET * (q - 78));
+}
+
+// set: { p: 세트피스 골 확률, T: 키커 }
+function goalEvents(n, side, L, from, to, set) {
   const out = [];
   for (let i = 0; i < n; i++) {
+    const min = from + 1 + Math.floor(Math.random() * (to - from));
+    if (set && Math.random() < set.p) {
+      let r = Math.random();
+      const type = SET_MIX.find(([, w]) => (r -= w) <= 0)?.[0] || 'ck';
+      if (type === 'ck') {
+        const header = weighted(L.filter((p) => p.name !== set.T.ck), (p) => AERIAL[p.pos] * Math.max(1, p.ovr - 45));
+        out.push({ min, side, scorer: header.name, assist: set.T.ck, type });
+      } else out.push({ min, side, scorer: type === 'pk' ? set.T.pk : set.T.fk, assist: null, type });
+      continue;
+    }
     const scorer = weighted(L, (p) => W[p.pos][0] ** 1.5 * Math.max(1, p.ovr - 45));
     const assist =
       Math.random() < 0.72
         ? weighted(L.filter((p) => p !== scorer), (p) => (W[p.pos][1] + W[p.pos][0] * 0.6) * Math.max(1, p.ovr - 45))
         : null;
-    out.push({ min: from + 1 + Math.floor(Math.random() * (to - from)), side, scorer: scorer.name, assist: assist?.name || null });
+    out.push({ min, side, scorer: scorer.name, assist: assist?.name || null });
   }
   return out;
 }
@@ -188,19 +229,27 @@ export function playMatch(ta, tb, knockout, { deferPens = false } = {}) {
   const Lb = withForm(lineup(tb));
   const Pa = profile(La);
   const Pb = profile(Lb);
-  const la = expectedGoals(Pa, Pb);
-  const lb = expectedGoals(Pb, Pa);
+  const Ta = takersOf(ta, La);
+  const Tb = takersOf(tb, Lb);
+  const sa = setPieceXG(Ta, La);
+  const sb = setPieceXG(Tb, Lb);
+  const oa = expectedGoals(Pa, Pb) * OPEN_SHARE;
+  const ob = expectedGoals(Pb, Pa) * OPEN_SHARE;
+  const la = oa + sa;
+  const lb = ob + sb;
+  const setA = { p: sa / la, T: Ta };
+  const setB = { p: sb / lb, T: Tb };
 
   let ga = poisson(la);
   let gb = poisson(lb);
-  const events = [...goalEvents(ga, 0, La, 0, 90), ...goalEvents(gb, 1, Lb, 0, 90)];
+  const events = [...goalEvents(ga, 0, La, 0, 90, setA), ...goalEvents(gb, 1, Lb, 0, 90, setB)];
   let et = false;
   let pens = null;
   if (knockout && ga === gb) {
     et = true;
     const ea = poisson(la / 3);
     const eb = poisson(lb / 3);
-    events.push(...goalEvents(ea, 0, La, 90, 120), ...goalEvents(eb, 1, Lb, 90, 120));
+    events.push(...goalEvents(ea, 0, La, 90, 120, setA), ...goalEvents(eb, 1, Lb, 90, 120, setB));
     ga += ea;
     gb += eb;
     if (ga === gb && !deferPens) pens = shootout(La, Lb);
@@ -223,7 +272,7 @@ export function playMatch(ta, tb, knockout, { deferPens = false } = {}) {
   const mom = pickMom(events, La, Lb, winner);
 
   return {
-    ga, gb, events, et, pens, winner, mom, hot,
+    ga, gb, events, et, pens, winner, mom, hot, takers: [Ta, Tb],
     ...(pending ? { pending: true } : {}),
     stats: { poss: [poss, 100 - poss], shots, xg: [Math.round(la * mult * 100) / 100, Math.round(lb * mult * 100) / 100] },
   };

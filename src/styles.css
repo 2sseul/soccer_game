@@ -672,3 +672,13 @@ h2, h3 { margin: 0; }
 .lb-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: 1px; }
 .live .live-feed { min-height: 120px; }
 .live-controls { flex-wrap: wrap; }
+
+/* 세트피스 키커 */
+.sp-editor { display: grid; gap: 14px; overflow-y: auto; }
+.sp-team { display: grid; gap: 8px; }
+.sp-row { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; }
+.sp-row select {
+  width: 100%; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.06);
+  color: inherit; font: inherit; font-weight: 600;
+}
+.sp-row select option { color: #111; }

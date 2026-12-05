@@ -32,10 +32,38 @@ export function koStages(wc) {
   return all.slice(first);
 }
 
+// 조 편성: 대륙 정보가 있으면(서버4) 실제 월드컵처럼 한 조에 유럽은 최대 2팀, 다른 대륙은 1팀
+const CONF_CAP = (c) => (c === 'UEFA' ? 2 : 1);
+function drawGroups(teams, G) {
+  const order = shuffle(teams.map((_, i) => i));
+  const conf = (t) => teams[t].club?.confed;
+  if (!teams.some((t) => t.club?.confed)) return Array.from({ length: G }, (_, g) => order.slice(g * 4, g * 4 + 4));
+  // 제약이 센 팀(유럽 → 다른 대륙 → 대륙 정보 없음) 먼저 배치, 막히면 되돌아감
+  const rank = (t) => (conf(t) === 'UEFA' ? 0 : conf(t) ? 1 : 2);
+  const seq = order.slice().sort((a, b) => rank(a) - rank(b));
+  const groups = Array.from({ length: G }, () => []);
+  const place = (i) => {
+    if (i === seq.length) return true;
+    const t = seq[i];
+    const c = conf(t);
+    for (const g of shuffle(groups.map((_, k) => k))) {
+      const grp = groups[g];
+      if (grp.length >= 4) continue;
+      if (c && grp.filter((x) => conf(x) === c).length >= CONF_CAP(c)) continue;
+      grp.push(t);
+      if (place(i + 1)) return true;
+      grp.pop();
+    }
+    return false;
+  };
+  if (place(0)) return groups.map((g) => shuffle(g));
+  return Array.from({ length: G }, (_, g) => order.slice(g * 4, g * 4 + 4)); // 조건을 맞출 수 없으면 그냥 랜덤
+}
+
 export function createWorldCup(teams) {
   const order = shuffle(teams.map((_, i) => i));
   const G = groupCount(teams.length);
-  const groups = Array.from({ length: G }, (_, g) => order.slice(g * 4, g * 4 + 4));
+  const groups = drawGroups(teams, G);
   const matches = [];
   if (!G) matches.push(...ko('sf', [[order[0], order[1]], [order[2], order[3]]]));
   MD.forEach((pairs, md) => {

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import MatchDetail from '../components/MatchDetail.jsx';
 import LiveMatch from '../components/LiveMatch.jsx';
+import SetPieceEditor from '../components/SetPieceEditor.jsx';
 import TeamView from '../components/TeamView.jsx';
 import { BracketView, GroupsView, Leaders, StatsView } from '../components/WcViews.jsx';
 import { Ovr, TopBar } from '../components/ui.jsx';
@@ -17,6 +18,9 @@ export default function WorldCup({ state, update, go }) {
   const [tab, setTab] = useState(wc.done ? 'stats' : currentStage(wc) === 'group' ? 'group' : 'ko');
   const [detail, setDetail] = useState(null);
   const [showLive, setShowLive] = useState(!!wc.live);
+  const [setPieces, setSetPieces] = useState(false);
+  const saveSetPieces = (idx, sp) =>
+    update((s) => ({ ...s, wc: { ...s.wc, teams: s.wc.teams.map((t, i) => (i === idx ? { ...t, setPieces: sp } : t)) } }));
   const next = nextMatch(wc);
   const no = state.history.length + 1;
 
@@ -82,6 +86,9 @@ export default function WorldCup({ state, update, go }) {
               <button className="btn btn-gold" onClick={watch}>
                 {wc.live ? '📻 중계 이어 보기' : '📻 경기 시작 (문자중계)'}
               </button>
+              <button className="btn btn-ghost" disabled={!!wc.live} onClick={() => setSetPieces(true)}>
+                🎯 세트피스 키커
+              </button>
               <button className="btn btn-blue" disabled={!!wc.live} onClick={() => run(playStage)}>
                 ⏩ {STAGE_NAME[next.stage]} 모두 진행
               </button>
@@ -109,6 +116,13 @@ export default function WorldCup({ state, update, go }) {
         {tab === 'ko' && <BracketView wc={wc} onOpen={setDetail} />}
         {tab === 'stats' && <StatsView wc={wc} />}
       </main>
+      {setPieces && next && (
+        <SetPieceEditor
+          entries={[next.a, next.b].map((idx) => ({ idx, team: wc.teams[idx] }))}
+          onChange={saveSetPieces}
+          onClose={() => setSetPieces(false)}
+        />
+      )}
       {detail && <MatchDetail match={detail} teams={wc.teams} onClose={() => setDetail(null)} />}
       {wc.live && showLive && (
         <LiveMatch

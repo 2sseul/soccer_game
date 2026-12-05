@@ -140,6 +140,44 @@ export default function PitchView({ teams, feed, clock, playing, stepMs, kick, k
     }
     const side = ev.side;
     const T = stepMs; // 이 장면에 쓸 시간 (시계가 이만큼 기다려 줌)
+    // 세트피스: 키커가 공 놓인 자리에서 시작 (페널티킥 = 페널티 지점, 프리킥 = 아크 근처, 코너킥 = 코너 → 크로스 → 헤더)
+    if (ev.set) {
+      const gx = goalX(side);
+      const takerName = ev.set === 'ck' ? ev.assist : ev.scorer || ev.shooter;
+      const taker = byName(side, takerName) || forwardMan(side, 0.5);
+      const spot =
+        ev.set === 'pk' ? [gx - DIR[side] * 11, GOAL_Y]
+          : ev.set === 'fk' ? [gx - DIR[side] * rand(20, 26), GOAL_Y + rand(-12, 12)]
+            : [gx - DIR[side] * 1.5, Math.random() < 0.5 ? 2.5 : PH - 2.5];
+      show(side, taker, spot, null, { [taker.key]: [spot[0] - DIR[side] * 2, spot[1]] });
+      let shotFrom = spot;
+      if (ev.set === 'ck') {
+        const hName = ev.kind === 'goal' ? ev.scorer : ev.shooter;
+        const header = byName(side, hName) || forwardMan(side, 0.6);
+        shotFrom = [gx - DIR[side] * rand(5, 9), GOAL_Y + rand(-6, 6)];
+        later(T * 0.3, () => show(side, header, shotFrom, null, { [header.key]: shotFrom }));
+      }
+      later(T * 0.55, () => {
+        const gk = gkOf(1 - side);
+        setFrame((f) => {
+          let ball;
+          let holder = null;
+          if (ev.kind === 'goal') ball = [gx + DIR[side] * 1.2, GOAL_Y + rand(-2.5, 2.5)];
+          else if (ev.out === 'save') [ball, holder] = [f.pos[gk.key], gk.key];
+          else if (ev.out === 'block') ball = [shotFrom[0] + DIR[side] * 5, shotFrom[1]];
+          else ball = [gx + DIR[side] * 1.5, GOAL_Y + (Math.random() < 0.5 ? -7 : 7)];
+          return { ...f, ball, holder, flash: ev.kind === 'goal' ? null : f.flash };
+        });
+      });
+      if (ev.kind === 'goal') {
+        later(T * 0.62, () => setFrame((f) => ({ ...f, flash: side })));
+        later(T * 0.92, () => {
+          st.current = { att: 1 - side, holder: null };
+          setFrame({ ...kickoff(), att: 1 - side });
+        });
+      }
+      return;
+    }
     if (ev.kind === 'goal') {
       const scorer = byName(side, ev.scorer) || forwardMan(side, 0.7);
       const assist = ev.assist ? byName(side, ev.assist) : forwardMan(side, 0.4);

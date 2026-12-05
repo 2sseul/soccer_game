@@ -69,9 +69,30 @@ export const allowedFormations = (league, teamId, legend = false) => {
   return FORMATIONS.filter((f) => formationOk(f, pool, league.minPerPos)).map((f) => f.id);
 };
 
+// ───────── 서버4: 대륙별 쿼터 ─────────
+// 실제 월드컵 비율 (2022년 32개국 기준). 아시아는 데이터상 뽑을 수 있는 나라가 4개라 4
+export const CONFED_QUOTA = {
+  32: { UEFA: 13, CAF: 5, CONMEBOL: 5, AFC: 4, CONCACAF: 4, OFC: 1 },
+  16: { UEFA: 7, CAF: 3, CONMEBOL: 2, AFC: 2, CONCACAF: 2 },
+  8: { UEFA: 4, CAF: 1, CONMEBOL: 1, AFC: 1, CONCACAF: 1 },
+  4: { UEFA: 2, CAF: 1, CONMEBOL: 1 },
+};
+export const CONFED_NAME = { UEFA: '유럽', CAF: '아프리카', AFC: '아시아', CONMEBOL: '남미', CONCACAF: '북중미', OFC: '오세아니아' };
+
+// 남은 쿼터: 대회 규모 쿼터 - 이미 만든 나라 (예전에 만든 팀은 confedMap 으로 대륙을 찾음)
+export function remainingQuota(size, madeTeams, confedMap = {}) {
+  const q = { ...(CONFED_QUOTA[size] || CONFED_QUOTA[32]) };
+  for (const t of madeTeams) {
+    const c = t.club?.confed || confedMap[t.club?.teamId];
+    if (c && q[c] !== undefined) q[c]--;
+  }
+  return q;
+}
+
 // 리그 랜덤(같은 확률) → 팀 랜덤. 이미 만든 팀과, 11명을 다 채울 수 없는 팀은 제외
+// quota(서버4): 남은 쿼터가 있는 대륙 중 남은 수만큼의 확률로 대륙을 먼저 뽑고 → 그 대륙 나라 중 랜덤
 // formation 이 없으면(팀 먼저 → 포메이션은 나중) 어느 포메이션이든 하나라도 채울 수 있으면 OK
-export function rollClub(all, formation, excludedKeys, legend = false) {
+export function rollClub(all, formation, excludedKeys, legend = false, quota = null) {
   const fillable = (data, tid) => {
     const pool = clubPool(data, tid, legend);
     return formation
@@ -87,7 +108,20 @@ export function rollClub(all, formation, excludedKeys, legend = false) {
     .filter((l) => l.teams.length);
   if (!leagues.length) return null;
   const { meta, data, teams } = rand(leagues);
-  const teamId = rand(teams);
+  let teamId = rand(teams);
+  if (quota && data.confed) {
+    const byConf = {};
+    for (const tid of teams) {
+      const c = data.confed[tid];
+      if ((quota[c] || 0) > 0) (byConf[c] ??= []).push(tid);
+    }
+    const confs = Object.keys(byConf);
+    if (confs.length) {
+      let r = Math.random() * confs.reduce((a, c) => a + quota[c], 0);
+      const conf = confs.find((c) => (r -= quota[c]) <= 0) || confs[confs.length - 1];
+      teamId = rand(byConf[conf]);
+    }
+  }
   return {
     league: meta.id,
     leagueName: meta.name,
@@ -95,6 +129,7 @@ export function rollClub(all, formation, excludedKeys, legend = false) {
     calendar: !!meta.calendar,
     teamId,
     teamName: data.teams[teamId],
+    ...(data.confed?.[teamId] ? { confed: data.confed[teamId] } : {}),
   };
 }
 
@@ -179,7 +214,13 @@ const shuffle = (a) => {
 export function rollLegendCandidates(league, club, formation, picks) {
   const players = legendPlayers(league, club.teamId);
   const used = usedPids(picks);
-  const cand = shuffle([...players.values()].filter((p) => !used.has(p.pid)));
+  // 데이터에 가중치(w)가 있으면(국가대표: 상위 리그 선수) 가중치 랜덤 순서 → 앞에 올수록 후보로 뽑히기 쉬움
+  const w = league.w || {};
+  const cand = [...players.values()]
+    .filter((p) => !used.has(p.pid))
+    .map((p) => [p, Math.random() ** (1 / (w[p.pid] || 1))])
+    .sort((a, b) => b[1] - a[1])
+    .map(([p]) => p);
   const open = shuffle(openSlots(formation, picks));
   const masks = open.map((s) => acceptMask(s.pos));
   const owner = new Array(cand.length).fill(-1); // 선수 → 자리
@@ -211,8 +252,8 @@ export function rollLegendCandidates(league, club, formation, picks) {
 }
 
 // 테스트용 자동 생성 (서버3)
-export function autoDraftLegend(all, excludedKeys, base) {
-  const club = base?.club || rollClub(all, base?.formation ? formationById(base.formation) : null, excludedKeys, true);
+export function autoDraftLegend(all, excludedKeys, base, quota = null) {
+  const club = base?.club || rollClub(all, base?.formation ? formationById(base.formation) : null, excludedKeys, true, quota);
   if (!club) return null;
   const league = all.find((l) => l.meta.id === club.league).data;
   const formation = formationById(base?.formation || rand(allowedFormations(league, club.teamId, true)));
