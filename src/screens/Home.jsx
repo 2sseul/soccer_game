@@ -141,6 +141,7 @@ export default function Home({ state, update, reset, go, server, leaveServer }) 
 function Settings({ state, update, reset, server, onClose }) {
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmGame, setConfirmGame] = useState(false);
+  const [confirmWc, setConfirmWc] = useState(false);
   const inProgress = state.teams.length > 0 || !!state.draft || !!state.wc;
   const [fx, setFxState] = useState(getFx());
   const toggleFx = (k) => {
@@ -211,6 +212,27 @@ function Settings({ state, update, reset, server, onClose }) {
           <button className="btn btn-blue" disabled={!remaining || !!filling || !!state.wc} onClick={autoFill}>
             {filling || '자동 생성'}
           </button>
+        </div>
+        <div className="setting-item">
+          <div>
+            <b>월드컵만 다시 하기</b>
+            <p className="muted">진행 중인 월드컵만 지워요. 만든 팀은 그대로 두고, 조 추첨부터 새로 시작할 수 있어요.</p>
+          </div>
+          {confirmWc ? (
+            <button
+              className="btn btn-red"
+              onClick={() => {
+                update((s) => ({ ...s, wc: null }));
+                onClose();
+              }}
+            >
+              정말 초기화
+            </button>
+          ) : (
+            <button className="btn btn-ghost" disabled={!state.wc} onClick={() => setConfirmWc(true)}>
+              초기화
+            </button>
+          )}
         </div>
         <div className="setting-item">
           <div>
