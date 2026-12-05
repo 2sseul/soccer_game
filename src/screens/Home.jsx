@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import TeamView from '../components/TeamView.jsx';
 import { Modal, Ovr, TopBar } from '../components/ui.jsx';
-import { SERVERS, teamCount } from '../game/store.js';
+import { SERVERS, isClubServer, isLegendServer, teamCount } from '../game/store.js';
 import { autoDraftClub, autoDraftLegend, clubKey } from '../game/club.js';
 import { autoDraft, teamOvr } from '../game/draft.js';
-import { loadAllLeagues } from '../game/data.js';
+import { loadPool } from '../game/data.js';
 import { getFx, setFx } from '../sfx.js';
 import { APP_VERSION } from '../components/UpdateToast.jsx';
 import { createWorldCup, currentStage, groupCount, SIZES, STAGE_NAME } from '../game/worldcup.js';
@@ -150,7 +150,7 @@ function Settings({ state, update, reset, server, onClose }) {
 
   // 테스트용: 남은 팀을 같은 규칙으로 자동 드래프트
   const autoFill = async () => {
-    const all = await loadAllLeagues();
+    const all = await loadPool(server);
     const made = [];
     let draftDone = false;
     const excluded = new Set(state.teams.map((t) => t.clubKey).filter(Boolean));
@@ -159,8 +159,8 @@ function Settings({ state, update, reset, server, onClose }) {
       await new Promise((r) => setTimeout(r)); // 진행 표시 갱신
       const no = state.teams.length + i + 1;
       const base = i === 0 && (state.draft?.formation || state.draft?.club) ? state.draft : null;
-      if (server === 's2' || server === 's3') {
-        const r = (server === 's3' ? autoDraftLegend : autoDraftClub)(all, excluded, base);
+      if (isClubServer(server)) {
+        const r = (isLegendServer(server) ? autoDraftLegend : autoDraftClub)(all, excluded, base);
         if (!r) break;
         excluded.add(clubKey(r.club));
         made.push({

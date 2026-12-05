@@ -78,7 +78,7 @@ export function rollClub(all, formation, excludedKeys, legend = false) {
   return {
     league: meta.id,
     leagueName: meta.name,
-    flag: meta.flag,
+    flag: data.flags?.[teamId] || meta.flag,
     calendar: !!meta.calendar,
     teamId,
     teamName: data.teams[teamId],
@@ -134,6 +134,7 @@ export function legendPlayers(league, teamId) {
         out.set(pid, {
           pid, name: league.players[pid] || String(pid), img: league.img?.[pid] || null,
           ovr, mask, apps, goals, assists, season: Number(season),
+          club: league.club?.[pid] || null, // 국가대표: 최고 시즌의 소속 클럽
         });
         continue;
       }
@@ -186,7 +187,12 @@ export function rollLegendCandidates(league, club, formation, picks) {
   const out = {};
   open.forEach((slot, si) => {
     const p = cand[slotOf[si]];
-    out[slot.id] = makePick(p, { ...club, season: p.season, seasonLabel: seasonLabel(p.season, club.calendar) });
+    out[slot.id] = makePick(p, {
+      ...club,
+      teamName: p.club || club.teamName,
+      season: p.season,
+      seasonLabel: seasonLabel(p.season, club.calendar || !!league.cal?.[p.pid]),
+    });
   });
   return out;
 }

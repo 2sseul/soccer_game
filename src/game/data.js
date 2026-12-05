@@ -55,6 +55,28 @@ export function loadAllLeagues() {
   return allPromise;
 }
 
+// 국가대표(서버4) 데이터: 나라 = 팀인 리그 하나처럼 → [{ meta, data }] (loadAllLeagues 와 같은 모양)
+let nationsPromise = null;
+export function loadNations() {
+  nationsPromise ??= fetch(url('data/nations.json'))
+    .then((r) => {
+      if (!r.ok) throw new Error('국가대표 데이터를 불러오지 못했어요');
+      return r.json();
+    })
+    .then((data) => {
+      for (const [pid, img] of Object.entries(data.img || {})) photoMap.set(Number(pid), img);
+      return [{ meta: { id: 'NAT', name: '국가대표', flag: '🌍', calendar: false }, data }];
+    })
+    .catch((e) => {
+      nationsPromise = null;
+      throw e;
+    });
+  return nationsPromise;
+}
+
+// 서버에 맞는 선수 데이터
+export const loadPool = (server) => (server === 's4' ? loadNations() : loadAllLeagues());
+
 // 유럽식: 2014 → "14/15", 단일 연도 리그(K리그 등): 데이터 season N = 실제 N+1 년
 export function seasonLabel(season, calendar) {
   const s = Number(season);

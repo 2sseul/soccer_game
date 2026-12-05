@@ -24,12 +24,20 @@ export const SERVERS = {
     title: '올타임 슬롯',
     desc: '팀은 한 번만 랜덤, 시즌은 없어요. 그 클럽 역대 선수가 포지션마다 랜덤으로 11명 나오고, 한 명을 고정하면 나머지가 다시 돌아요.',
   },
+  s4: {
+    id: 's4',
+    name: '서버 4',
+    title: '국가대표',
+    desc: '나라는 한 번만 랜덤. 그 나라 국적 선수가 포지션마다 랜덤으로 11명 나오고, 한 명을 고정하면 나머지가 다시 돌아요.',
+  },
 };
 
 const EMPTY = { teams: [], draft: null, wc: null, history: [] };
-const INIT = { server: null, servers: { s1: EMPTY, s2: EMPTY, s3: EMPTY } };
+const INIT = { server: null, servers: { s1: EMPTY, s2: EMPTY, s3: EMPTY, s4: EMPTY } };
 // 팀이 먼저 정해지는(클럽 고정) 서버
-export const isClubServer = (server) => server === 's2' || server === 's3';
+export const isClubServer = (server) => server === 's2' || server === 's3' || server === 's4';
+// 시즌 없이 역대 선수가 자리마다 랜덤으로 나오는(올타임 슬롯) 서버: 3 = 클럽, 4 = 국가대표
+export const isLegendServer = (server) => server === 's3' || server === 's4';
 
 function load() {
   try {

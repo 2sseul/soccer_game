@@ -6,11 +6,11 @@ import Burst from '../components/Burst.jsx';
 import { getFx, onFxChange, setFx, sfx } from '../sfx.js';
 import { Ovr, PosChips, TopBar } from '../components/ui.jsx';
 import { FORMATIONS, formationById, POS_GROUP, posOf } from '../game/positions.js';
-import { loadAllLeagues, preloadPhotos, seasonLabel } from '../game/data.js';
+import { loadAllLeagues, loadPool, preloadPhotos, seasonLabel } from '../game/data.js';
 import {
   eligibleSlotsFor, makePick, openMask, rollTeamSeason, squadOf, teamOvr, usedPids,
 } from '../game/draft.js';
-import { isClubServer, teamCount } from '../game/store.js';
+import { isClubServer, isLegendServer, teamCount } from '../game/store.js';
 import { openSlots } from '../game/draft.js';
 import {
   allowedFormations, clubKey, clubPool, clubSeasonLabels, feasibleSlots, rollClub, rollClubSeason,
@@ -25,7 +25,7 @@ export default function Draft({ state, update, go, server }) {
   const size = teamCount(state);
 
   if (clubMode && (!draft.club || (!draft.formation && !draft.clubOk))) {
-    return <ClubStage state={state} go={go} setDraft={setDraft} legend={server === 's3'} />;
+    return <ClubStage state={state} go={go} setDraft={setDraft} server={server} />;
   }
   if (!draft.formation) {
     return (
@@ -34,19 +34,21 @@ export default function Draft({ state, update, go, server }) {
           onBack={() => go('home')}
           title={`${draft.club ? draft.club.teamName : `팀 ${teamNo} / ${size}`} · 포메이션 선택`}
         />
-        <FormationPicker club={clubMode ? draft.club : null} legend={server === 's3'} onPick={(id) => setDraft({ formation: id })} />
+        <FormationPicker club={clubMode ? draft.club : null} server={server} onPick={(id) => setDraft({ formation: id })} />
       </>
     );
   }
   if (Object.keys(draft.picks).length === 11) {
     return <FinishTeam state={state} update={update} go={go} server={server} />;
   }
-  if (server === 's3') return <LegendRound state={state} update={update} go={go} setDraft={setDraft} />;
+  if (isLegendServer(server)) return <LegendRound state={state} update={update} go={go} setDraft={setDraft} server={server} />;
   return <DraftRound state={state} update={update} go={go} setDraft={setDraft} server={server} />;
 }
 
 // 서버2·3: 처음 한 번 팀 돌리기 (이미 만든 팀 제외) → 결과 확인 후 포메이션 선택으로
-function ClubStage({ state, go, setDraft, legend }) {
+function ClubStage({ state, go, setDraft, server }) {
+  const legend = isLegendServer(server);
+  const nation = server === 's4';
   const draft = state.draft;
   const club = draft.club;
   const teamNo = state.teams.length + 1;
@@ -55,8 +57,8 @@ function ClubStage({ state, go, setDraft, legend }) {
   const [spinning, setSpinning] = useState(false);
   const [burstKey, setBurstKey] = useState(0);
   useEffect(() => {
-    loadAllLeagues().then(setAll).catch((e) => setError(String(e.message || e)));
-  }, []);
+    loadPool(server).then(setAll).catch((e) => setError(String(e.message || e)));
+  }, [server]);
   const teamItems = useMemo(() => (all ? all.flatMap((l) => Object.values(l.data.teams)) : []), [all]);
   const spin = () => {
     sfx.unlock();
@@ -73,7 +75,7 @@ function ClubStage({ state, go, setDraft, legend }) {
   };
   return (
     <>
-      <TopBar onBack={() => go('home')} title={`팀 ${teamNo} / ${teamCount(state)} · 팀 뽑기`} right={<SoundToggle />} />
+      <TopBar onBack={() => go('home')} title={`팀 ${teamNo} / ${teamCount(state)} · ${nation ? '나라' : '팀'} 뽑기`} right={<SoundToggle />} />
       <main className="page narrow">
         <section className="spin-panel club-stage">
           {burstKey > 0 && (
@@ -83,7 +85,7 @@ function ClubStage({ state, go, setDraft, legend }) {
           )}
           <div className="reels reels-one">
             <Reel
-              label="TEAM"
+              label={nation ? 'NATION' : 'TEAM'}
               color="gold"
               items={teamItems}
               value={club ? club.teamName : '?'}
@@ -101,9 +103,9 @@ function ClubStage({ state, go, setDraft, legend }) {
           {club && !spinning ? (
             <>
               <div className="roll-caption">
-                {club.flag} {club.leagueName}
+                {club.flag} {nation ? club.teamName : club.leagueName}
               </div>
-              <p className="hint center">이 팀에서 뛰었던 선수로만 11명을 채워요.</p>
+              <p className="hint center">{nation ? '이 나라 국적 선수로만 11명을 채워요.' : '이 팀에서 뛰었던 선수로만 11명을 채워요.'}</p>
               <button className="btn btn-gold btn-block" onClick={() => setDraft({ clubOk: true })}>
                 {draft.formation ? '계속하기 →' : '포메이션 고르기 →'}
               </button>
@@ -111,10 +113,12 @@ function ClubStage({ state, go, setDraft, legend }) {
           ) : (
             <>
               <p className="hint center">
-                팀은 이번 한 번만 정해지고 다시 돌릴 수 없어요. 챔피언스리그에 나갔던 팀만 나오고, 이미 만든 팀은 나오지 않아요.
+                {nation
+                  ? '나라는 이번 한 번만 정해지고 다시 돌릴 수 없어요. 이미 만든 나라는 나오지 않아요.'
+                  : '팀은 이번 한 번만 정해지고 다시 돌릴 수 없어요. 챔피언스리그에 나갔던 팀만 나오고, 이미 만든 팀은 나오지 않아요.'}
               </p>
               <button className="btn btn-gold btn-block spin-btn" disabled={!all || spinning} onClick={spin}>
-                {all ? '🎰 팀 돌리기' : '선수 데이터 불러오는 중…'}
+                {all ? (nation ? '🎰 나라 돌리기' : '🎰 팀 돌리기') : '선수 데이터 불러오는 중…'}
               </button>
             </>
           )}
@@ -125,12 +129,13 @@ function ClubStage({ state, go, setDraft, legend }) {
   );
 }
 
-function FormationPicker({ onPick, club, legend }) {
+function FormationPicker({ onPick, club, server }) {
+  const legend = isLegendServer(server);
   const [allowed, setAllowed] = useState(club ? null : FORMATIONS.map((f) => f.id));
   const [sel, setSel] = useState(FORMATIONS[0].id);
   useEffect(() => {
     if (!club) return;
-    loadAllLeagues().then((all) => {
+    loadPool(server).then((all) => {
       const league = all.find((l) => l.meta.id === club.league)?.data;
       const ok = league ? allowedFormations(league, club.teamId, legend) : FORMATIONS.map((f) => f.id);
       setAllowed(ok);
@@ -648,7 +653,7 @@ function SoundToggle() {
 }
 
 // 서버3 (올타임 슬롯): 빈 자리마다 클럽 역대 선수가 랜덤으로 1명씩 → 1명 고정하면 나머지 다시 돌림
-function LegendRound({ state, update, go, setDraft }) {
+function LegendRound({ state, update, go, setDraft, server }) {
   const draft = state.draft;
   const club = draft.club;
   const formation = formationById(draft.formation);
@@ -660,8 +665,8 @@ function LegendRound({ state, update, go, setDraft }) {
   const [sel, setSel] = useState(null); // 고를 자리 id
   const [burstKey, setBurstKey] = useState(0);
   useEffect(() => {
-    loadAllLeagues().then(setAll).catch((e) => setError(String(e.message || e)));
-  }, []);
+    loadPool(server).then(setAll).catch((e) => setError(String(e.message || e)));
+  }, [server]);
   const league = all?.find((l) => l.meta.id === club.league)?.data;
 
   // 돌리는 연출: 잠깐 흔들리다가 공개
@@ -723,7 +728,7 @@ function LegendRound({ state, update, go, setDraft }) {
         <p className="hint center">
           {cands
             ? '마음에 드는 선수 한 명을 눌러 고정하세요. 나머지 자리는 다시 랜덤으로 돌아요.'
-            : `${club.flag} ${club.teamName} 역대 선수 중 포지션마다 한 명씩 랜덤으로 나와요.`}
+            : `${club.flag} ${club.teamName} ${server === 's4' ? '국적' : '역대'} 선수 중 포지션마다 한 명씩 랜덤으로 나와요.`}
         </p>
         <div className={rolling ? 'pitch-rolling' : ''}>
           <Pitch
@@ -762,7 +767,7 @@ function LegendRound({ state, update, go, setDraft }) {
                       <div className="pr-name">{p.name}</div>
                       <div className="pr-meta">
                         <span className="pr-stats">
-                          최고 시즌 {p.seasonLabel} · 통산 {p.apps}경기 {p.goals}골 {p.assists}도움
+                          최고 시즌 {p.club ? `${p.club} ` : ''}{p.seasonLabel} · 클럽 통산 {p.apps}경기 {p.goals}골 {p.assists}도움
                         </span>
                       </div>
                     </div>

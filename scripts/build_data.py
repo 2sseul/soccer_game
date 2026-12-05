@@ -18,6 +18,9 @@ import sys
 import numpy as np
 import pandas as pd
 
+sys.path.insert(0, os.path.dirname(__file__))
+from nations_ko import ALIASES, NATIONS  # noqa: E402
+
 RAW, OUT = sys.argv[1], sys.argv[2]
 
 # 게임 포지션 비트 (프론트엔드 src/positions.js 와 동일해야 함)
@@ -88,12 +91,17 @@ def rd(name, cols):
 
 print("loading...")
 games = rd("games", ["game_id", "competition_id", "season", "home_club_id", "away_club_id"])
+comps = rd("competitions", ["competition_id", "type"])
+# 국가대표 대회 경기(월드컵·유로 등)는 클럽 기록이 아니므로 포지션·기록 계산에서 뺌
+NT_COMPS = set(comps[comps.type == "national_team_competition"].competition_id)
+games = games[~games.competition_id.isin(NT_COMPS)]
 lineups = rd("game_lineups", ["game_id", "player_id", "club_id", "player_name", "type", "position"])
 apps = rd("appearances", ["game_id", "player_id", "player_club_id", "goals", "assists", "minutes_played"])
 clubs = rd("clubs", ["club_id", "name"])
 # 선수 사진: Transfermarkt CDN 주소 (게임에서 화면에 보일 때 불러옴). 기본 실루엣은 제외
 IMG_PREFIX = "https://img.a.transfermarkt.technology/portrait/header/"
-_pimg = rd("players", ["player_id", "image_url"]).dropna()
+_pinfo = rd("players", ["player_id", "image_url", "country_of_citizenship"])
+_pimg = _pinfo[["player_id", "image_url"]].dropna()
 _pimg = _pimg[~_pimg.image_url.str.contains("default")]
 images = {int(pid): (u[len(IMG_PREFIX):] if u.startswith(IMG_PREFIX) else u)
           for pid, u in zip(_pimg.player_id, _pimg.image_url)}
@@ -139,6 +147,8 @@ pos_mask = top_mask(lineups, ["club_id", "season", "player_id"])
 # 서버3(올타임)용: 그 클럽에서 뛴 전체 시즌 기준 주 포지션
 club_mask = top_mask(lineups, ["club_id", "player_id"])
 club_mask = {(int(c), int(p)): int(m) for c, p, m in zip(club_mask.club_id, club_mask.player_id, club_mask["mask"])}
+# 서버4(국가대표)용: 모든 클럽 경력 기준 주 포지션
+career_mask = top_mask(lineups, ["player_id"]).set_index("player_id")["mask"]
 names = lineups.drop_duplicates("player_id", keep="last").set_index("player_id").player_name
 
 # 3) 시즌 기록: 출전/골/도움 (해당 클럽, 모든 대회)
@@ -218,6 +228,53 @@ for lid in ENABLED:
 
 with open(os.path.join(OUT, "leagues.json"), "w", encoding="utf-8") as f:
     json.dump(league_index, f, ensure_ascii=False, indent=1)
+
+# 7) 국가대표(서버4): 31개 리그 전체 선수를 국적으로 묶음. 선수당 한 줄
+#    [pid, 최고 OVR, 경력 주 포지션, 클럽 통산 출전, 골, 도움] 을 최고 시즌 키 아래에 둠
+#    → 프론트의 서버3(올타임) 로직을 그대로 씀 (팀 = 나라)
+allm = membership[["club_id", "season"]].drop_duplicates()
+# 단일 연도 시즌 리그(K리그 등)에서 뛴 클럽-시즌: 시즌 표기를 "2025" 처럼
+cal_cs = set(map(tuple, membership[membership.competition_id.isin(CALENDAR)][["club_id", "season"]].values.tolist()))
+cp = ps.merge(allm, on=["club_id", "season"])
+cp = cp[cp.player_id.isin(career_mask.index)]
+cit = _pinfo.set_index("player_id").country_of_citizenship.dropna().map(lambda c: ALIASES.get(c, c))
+cp = cp[cp.player_id.isin(cit.index)]
+best = cp.sort_values(["ovr", "season"], ascending=[False, False]).drop_duplicates("player_id").set_index("player_id")
+tot = cp.groupby("player_id")[["apps", "goals", "assists"]].sum()
+nts, nteams, nflags, nplayers, nimgs, nbest, ncal = {}, {}, {}, {}, {}, {}, {}
+for pid, b in best.iterrows():
+    country = cit[pid]
+    t = tot.loc[pid]
+    row = [int(pid), int(b.ovr), int(career_mask[pid]), int(t.apps), int(t.goals), int(t.assists)]
+    nts.setdefault(country, {}).setdefault(str(int(b.season)), []).append(row)
+    nplayers[str(int(pid))] = names.get(pid, str(pid))
+    nbest[str(int(pid))] = club_names.get(b.club_id, "")
+    if (int(b.club_id), int(b.season)) in cal_cs:
+        ncal[str(int(pid))] = 1
+    if int(pid) in images:
+        nimgs[str(int(pid))] = images[int(pid)]
+# 모든 포지션(GK~ST 12개)에 주 포지션 선수가 MIN_PER_POS 명 이상 있는 나라만 남김
+MIN_PER_POS = 3
+
+
+def enough(ss):
+    rows = [r for v in ss.values() for r in v]
+    return all(sum(1 for r in rows if r[2] >> i & 1) >= MIN_PER_POS for i in range(len(POS)))
+
+
+for country in [c for c, ss in nts.items() if not enough(ss)]:
+    del nts[country]
+for country in nts:
+    kname, flag = NATIONS.get(country, (country, "🏳️"))
+    nteams[country], nflags[country] = kname, flag
+keep = {str(r[0]) for ss in nts.values() for rows in ss.values() for r in rows}
+with open(os.path.join(OUT, "nations.json"), "w", encoding="utf-8") as f:
+    json.dump({"teams": nteams, "flags": nflags, "club": {k: v for k, v in nbest.items() if k in keep},
+               "cal": {k: v for k, v in ncal.items() if k in keep},
+               "players": {k: v for k, v in nplayers.items() if k in keep},
+               "img": {k: v for k, v in nimgs.items() if k in keep}, "ts": nts},
+              f, ensure_ascii=False, separators=(",", ":"))
+print(f"nations: {len(nts)} countries, {len(keep)} players, unmapped: {[c for c in nts if c not in NATIONS]}")
 
 # 검증용 샘플
 chk = ps.assign(name=ps.player_id.map(names))
