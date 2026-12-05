@@ -1,6 +1,6 @@
 // 서비스 워커: 홈 화면 앱이 빠르게 열리고, 오프라인에서도 게임 화면·선수 데이터가 뜨도록 캐시
 // 게임 저장(localStorage)과는 무관 — 캐시를 지워도 진행 상황은 남음
-const CACHE = 'ssleague-v1';
+const CACHE = 'ssleague-v2'; // 이름을 바꾸면 기존 캐시(옛 선수 데이터 포함)가 지워짐
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {
@@ -19,8 +19,9 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
   if (url.pathname.endsWith('/version.json')) return; // 업데이트 확인은 항상 네트워크로
 
-  if (req.mode === 'navigate') {
-    // 페이지: 네트워크 우선 + 브라우저 캐시 무시(새 배포 즉시 반영), 오프라인이면 캐시
+  // 페이지와 선수 데이터(data/*.json): 네트워크 우선 + 브라우저 캐시 무시, 오프라인이면 캐시
+  //   데이터 파일은 이름이 배포마다 같아서, 캐시 우선이면 새 배포 후에도 옛 팀 목록이 보임
+  if (req.mode === 'navigate' || url.pathname.includes('/data/')) {
     e.respondWith(
       fetch(req, { cache: 'no-cache' })
         .then((res) => {
