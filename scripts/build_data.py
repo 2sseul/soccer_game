@@ -239,6 +239,17 @@ cp = ps.merge(allm, on=["club_id", "season"])
 cp = cp[cp.player_id.isin(career_mask.index)]
 cit = _pinfo.set_index("player_id").country_of_citizenship.dropna().map(lambda c: ALIASES.get(c, c))
 cp = cp[cp.player_id.isin(cit.index)]
+# 국가대표 경력이 있는 선수만: Transfermarkt A매치 수 > 0 (2024년 이후 현역만 값이 있음)
+#   또는 위키데이터에 성인 남자 국가대표팀 소속 기록 (은퇴 선수 보충). 연령별·지역 대표팀은 제외
+_caps = rd("players", ["player_id", "international_caps"])
+capped = set(_caps[_caps.international_caps > 0].player_id)
+_wd = pd.read_csv(os.path.join(RAW, "wikidata_national_team.csv"), dtype=str).dropna()
+_wd = _wd[_wd.tm.str.fullmatch(r"\d+") & _wd.teamLabel.str.contains("men's national", case=False)]
+_wd = _wd[~_wd.teamLabel.str.contains(
+    r"under|U-?\d|olympic|amateur|youth|junior|autonomous|Catalonia|Basque|Galicia|Andalusia|Aragon|Corsica|Brittany",
+    case=False, regex=True)]
+capped |= set(_wd.tm.astype(int))
+cp = cp[cp.player_id.isin(capped)]
 best = cp.sort_values(["ovr", "season"], ascending=[False, False]).drop_duplicates("player_id").set_index("player_id")
 tot = cp.groupby("player_id")[["apps", "goals", "assists"]].sum()
 nts, nteams, nflags, nplayers, nimgs, nbest, ncal = {}, {}, {}, {}, {}, {}, {}
