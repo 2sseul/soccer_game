@@ -120,9 +120,10 @@ export function autoDraftClub(all, excludedKeys, base) {
 
 // ───────── 서버3 (올타임 슬롯): 시즌 없이 클럽 역대 선수 ─────────
 
-// 클럽 역대 선수: 포지션은 모든 시즌 합집합, OVR은 그 클럽에서의 최고 시즌 기준, 기록은 통산
+// 클럽 역대 선수: 포지션은 그 클럽 전체 기간의 주 포지션(최대 3개), OVR은 그 클럽에서의 최고 시즌 기준, 기록은 통산
 export function legendPlayers(league, teamId) {
   const out = new Map();
+  const cm = league.cm?.[teamId] || {};
   for (const [season, rows] of Object.entries(league.ts[teamId] || {})) {
     for (const [pid, ovr, mask, apps, goals, assists] of rows) {
       const cur = out.get(pid);
@@ -143,6 +144,7 @@ export function legendPlayers(league, teamId) {
       }
     }
   }
+  for (const p of out.values()) if (cm[p.pid]) p.mask = cm[p.pid];
   return out;
 }
 

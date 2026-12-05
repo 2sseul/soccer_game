@@ -117,8 +117,23 @@ played = apps[apps.minutes_played > 0][["game_id", "player_id"]].assign(played=T
 lineups = lineups.merge(played, on=["game_id", "player_id"], how="left")
 lineups = lineups[(lineups.type == "starting_lineup") | (lineups.played == True)]  # noqa: E712
 lineups["bit"] = lineups.pos.map({p: 1 << i for i, p in enumerate(POS)})
-pos_mask = (lineups.groupby(["club_id", "season", "player_id"]).bit
-            .agg(lambda b: int(np.bitwise_or.reduce(b.unique()))).rename("mask").reset_index())
+# 주 포지션: 그 포지션으로 뛴 경기 수가 많은 순서로 최대 MAX_POS 개 (동률이면 POS 순서)
+MAX_POS = 3
+POS_ORDER = {p: i for i, p in enumerate(POS)}
+
+
+def top_mask(df, keys):
+    cnt = df.groupby(keys + ["pos", "bit"]).size().rename("n").reset_index()
+    cnt["ord"] = cnt.pos.map(POS_ORDER)
+    cnt = cnt.sort_values(keys + ["n", "ord"], ascending=[True] * len(keys) + [False, True])
+    cnt = cnt.groupby(keys).head(MAX_POS)
+    return cnt.groupby(keys).bit.sum().rename("mask").reset_index()
+
+
+pos_mask = top_mask(lineups, ["club_id", "season", "player_id"])
+# 서버3(올타임)용: 그 클럽에서 뛴 전체 시즌 기준 주 포지션
+club_mask = top_mask(lineups, ["club_id", "player_id"])
+club_mask = {(int(c), int(p)): int(m) for c, p, m in zip(club_mask.club_id, club_mask.player_id, club_mask["mask"])}
 names = lineups.drop_duplicates("player_id", keep="last").set_index("player_id").player_name
 
 # 3) 시즌 기록: 출전/골/도움 (해당 클럽, 모든 대회)
@@ -173,7 +188,7 @@ for lid in ENABLED:
     sub = ps.merge(mem[["club_id", "season"]], on=["club_id", "season"])
     if sub.empty:
         continue
-    ts, teams, players, imgs = {}, {}, {}, {}
+    ts, teams, players, imgs, cm = {}, {}, {}, {}, {}
     for (cid, season), grp in sub.groupby(["club_id", "season"]):
         has_gk = (grp["mask"] & 1).any()
         if len(grp) < 11 or not has_gk:  # 데이터가 부실한 팀-시즌 제외
@@ -182,6 +197,7 @@ for lid in ENABLED:
         for r in grp.sort_values("ovr", ascending=False).itertuples():
             rows.append([int(r.player_id), int(r.ovr), int(r.mask), int(r.apps), int(r.goals), int(r.assists)])
             players[str(int(r.player_id))] = names.get(r.player_id, str(r.player_id))
+            cm.setdefault(str(int(cid)), {})[str(int(r.player_id))] = club_mask[(int(cid), int(r.player_id))]
             if int(r.player_id) in images:
                 imgs[str(int(r.player_id))] = images[int(r.player_id)]
         ts.setdefault(str(int(cid)), {})[str(int(season))] = rows
@@ -190,7 +206,7 @@ for lid in ENABLED:
         continue
     seasons = sorted({int(s) for t in ts.values() for s in t})
     with open(os.path.join(OUT, "leagues", f"{lid}.json"), "w", encoding="utf-8") as f:
-        json.dump({"teams": teams, "players": players, "img": imgs, "ts": ts}, f, ensure_ascii=False, separators=(",", ":"))
+        json.dump({"teams": teams, "players": players, "img": imgs, "ts": ts, "cm": cm}, f, ensure_ascii=False, separators=(",", ":"))
     league_index.append({"id": lid, "name": kname, "country": country, "flag": flag,
                          "teams": len(ts), "seasons": [seasons[0], seasons[-1]], "calendar": lid in CALENDAR})
     print(f"{lid:5} {kname:16} teams={len(ts):3} seasons={seasons[0]}-{seasons[-1]}")
