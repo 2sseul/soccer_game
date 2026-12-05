@@ -1,4 +1,5 @@
-import { playMatch } from './sim.js';
+import { finishWithPens, playMatch } from './sim.js';
+import { buildFeed } from './commentary.js';
 
 export const GROUP_NAMES = 'ABCDEFGH';
 export const STAGE_NAME = { group: '조별리그', r16: '16강', qf: '8강', sf: '4강', third: '3·4위전', final: '결승' };
@@ -115,6 +116,34 @@ export function playNext(wc) {
   const m = nextMatch(next);
   if (!m) return next;
   m.result = playMatch(next.teams[m.a], next.teams[m.b], m.stage !== 'group');
+  advance(next);
+  return next;
+}
+
+// 문자중계로 보는 다음 경기: 결과를 미리 계산해 wc.live 에 저장 (앱을 껐다 켜도 같은 결과)
+// 승부차기까지 가면 결과는 pending 으로 두고, 키커를 고른 뒤 finishLive 에서 마무리
+export function startLive(wc) {
+  const m = nextMatch(wc);
+  if (!m) return wc;
+  const ta = wc.teams[m.a];
+  const tb = wc.teams[m.b];
+  const result = playMatch(ta, tb, m.stage !== 'group', { deferPens: true });
+  return { ...wc, live: { id: m.id, result, feed: buildFeed(result, ta, tb) } };
+}
+
+// 승부차기 키커 순서 확정 → 승부차기 결과를 live 에 저장 (차는 장면은 화면에서 하나씩 공개)
+export function setLivePens(wc, orders) {
+  const m = wc.matches.find((x) => x.id === wc.live.id);
+  const result = finishWithPens(wc.live.result, wc.teams[m.a], wc.teams[m.b], orders);
+  return { ...wc, live: { ...wc.live, result, orders } };
+}
+
+// 중계 끝: 결과를 경기에 기록하고 다음 라운드로
+export function finishLive(wc) {
+  const next = structuredClone(wc);
+  const m = next.matches.find((x) => x.id === next.live.id);
+  m.result = next.live.result;
+  delete next.live;
   advance(next);
   return next;
 }

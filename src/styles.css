@@ -606,3 +606,69 @@ h2, h3 { margin: 0; }
 .sl-main b, .sl-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sl-val { font-weight: 900; font-size: 16px; }
 .sl-val small { font-size: 11px; color: var(--muted); margin-left: 2px; }
+
+/* 문자중계 */
+.live { height: calc(100dvh - 24px); max-height: 760px; }
+.live-board {
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px;
+  padding: 12px 16px; border-bottom: 1px solid var(--line);
+}
+.lb-team { font-weight: 800; font-size: 14px; text-align: center; overflow-wrap: anywhere; }
+.lb-team.win { color: var(--gold); }
+.lb-score { font-size: 30px; font-weight: 900; text-align: center; display: grid; line-height: 1.1; }
+.lb-score small { font-size: 13px; color: var(--gold); font-weight: 800; }
+.lb-clock { grid-column: 1 / -1; text-align: center; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.live-feed { list-style: none; margin: 0; padding: 10px 14px; overflow-y: auto; flex: 1; display: grid; gap: 6px; align-content: start; }
+.live-feed li { display: flex; gap: 8px; font-size: 14px; line-height: 1.45; padding: 6px 8px; border-radius: 10px; animation: lf-in 0.3s ease; }
+@keyframes lf-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.lf-min { color: var(--muted); min-width: 34px; font-variant-numeric: tabular-nums; }
+.lf-team { color: var(--muted); }
+.live-feed .lf-goal { background: rgba(255, 200, 60, 0.16); border: 1px solid var(--gold); }
+.live-feed .lf-half, .live-feed .lf-ft, .live-feed .lf-etft, .live-feed .lf-kickoff { color: var(--muted); font-weight: 700; }
+.live-feed .lf-pen-ok { background: rgba(60, 200, 120, 0.14); }
+.live-feed .lf-pen-no { background: rgba(230, 70, 70, 0.14); }
+.live-controls { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 12px 14px; border-top: 1px solid var(--line); }
+.live-controls .btn-block { flex: 1; }
+.speed { display: flex; gap: 6px; }
+.pen-pick { display: flex; flex-direction: column; overflow: hidden; flex: 1; }
+.pen-pick .hint { padding: 10px 14px 0; }
+.pen-pick .player-list { overflow-y: auto; flex: 1; padding: 0 14px; }
+.pen-no { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; font-size: 12px; background: var(--gold); color: #111; flex: none; }
+.pen-no:empty { background: transparent; border: 1px dashed var(--line); }
+
+/* 2D 경기장 */
+.pitch2d { padding: 8px 12px 0; }
+.p2-field { position: relative; aspect-ratio: 105 / 68; border-radius: 10px; overflow: hidden; }
+.p2-field svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.p2-grass { fill: #2f7d3a; }
+.p2-stripe { fill: rgba(255, 255, 255, 0.04); }
+.p2-lines rect, .p2-lines circle, .p2-lines line { fill: none; stroke: rgba(255, 255, 255, 0.55); stroke-width: 0.35; vector-effect: non-scaling-stroke; }
+.p2-goal { fill: rgba(255, 255, 255, 0.9); }
+.p2-man, .p2-ball { position: absolute; transform: translate(-50%, -50%); transition-property: left, top; transition-timing-function: ease-in-out; }
+.p2-man { display: grid; justify-items: center; z-index: 1; }
+.p2-face {
+  width: clamp(18px, 5.6cqw, 32px); aspect-ratio: 1; border-radius: 50%; overflow: hidden; display: grid; place-items: center;
+  background: var(--tc); border: 2px solid var(--tc); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+.p2-field { container-type: inline-size; }
+.p2-face img { width: 100%; height: 100%; object-fit: cover; object-position: top; background: #dfe6ee; }
+.p2-face i { font-style: normal; font-size: 9px; font-weight: 900; color: #111; }
+.p2-label {
+  margin-top: 1px; font-size: clamp(8px, 2.1cqw, 11px); font-weight: 800; line-height: 1.1; white-space: nowrap;
+  color: #fff; text-shadow: 0 1px 2px #000, 0 0 3px #000; max-width: 70px; overflow: hidden; text-overflow: ellipsis;
+}
+.p2-holder { z-index: 3; }
+.p2-holder .p2-face { border-color: #fff; box-shadow: 0 0 0 2px var(--tc), 0 0 10px rgba(255, 255, 255, 0.7); }
+.p2-holder .p2-label { color: #ffe27a; }
+.p2-ball {
+  width: clamp(7px, 1.8cqw, 11px); aspect-ratio: 1; border-radius: 50%; background: #fff; border: 1px solid #111; z-index: 4;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.p2-flash {
+  position: absolute; inset: 0; display: grid; place-items: center; font-size: 40px; font-weight: 900; z-index: 5;
+  text-shadow: 0 2px 0 #fff, 0 0 18px rgba(255, 255, 255, 0.8); animation: p2-pop 0.6s ease; pointer-events: none;
+}
+@keyframes p2-pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.lb-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: 1px; }
+.live .live-feed { min-height: 120px; }
+.live-controls { flex-wrap: wrap; }

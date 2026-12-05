@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import MatchDetail from '../components/MatchDetail.jsx';
+import LiveMatch from '../components/LiveMatch.jsx';
 import TeamView from '../components/TeamView.jsx';
 import { BracketView, GroupsView, Leaders, StatsView } from '../components/WcViews.jsx';
 import { Ovr, TopBar } from '../components/ui.jsx';
@@ -7,7 +8,7 @@ import Burst from '../components/Burst.jsx';
 import { sfx } from '../sfx.js';
 import { ratings } from '../game/sim.js';
 import {
-  archive, currentStage, GROUP_NAMES, nextMatch, playAll, playNext, playStage, STAGE_NAME,
+  archive, currentStage, finishLive, GROUP_NAMES, nextMatch, playAll, playStage, setLivePens, startLive, STAGE_NAME,
 } from '../game/worldcup.js';
 
 export default function WorldCup({ state, update, go }) {
@@ -15,22 +16,44 @@ export default function WorldCup({ state, update, go }) {
   const hasGroups = wc.groups.length > 0;
   const [tab, setTab] = useState(wc.done ? 'stats' : currentStage(wc) === 'group' ? 'group' : 'ko');
   const [detail, setDetail] = useState(null);
+  const [showLive, setShowLive] = useState(!!wc.live);
   const next = nextMatch(wc);
   const no = state.history.length + 1;
 
-  const run = (fn, openPlayed) => {
+  const afterPlayed = (played) => {
+    if (played.done) {
+      sfx.fanfare();
+      setTab('stats');
+    } else if (currentStage(played) !== 'group') setTab('ko');
+  };
+  const run = (fn) => {
     sfx.unlock();
     const played = fn(wc); // 랜덤은 상태 업데이트 바깥에서
     update((s) => ({ ...s, wc: played }));
-    if (played.done) sfx.fanfare();
-    else if (openPlayed && next) {
-      const r = played.matches.find((m) => m.id === next.id).result;
-      if (r.ga + r.gb > 0) sfx.goal();
-      else sfx.whistle();
-    } else sfx.whistle();
-    if (openPlayed && next) setDetail(played.matches.find((m) => m.id === next.id));
-    if (played.done) setTab('stats');
-    else if (currentStage(played) !== 'group') setTab('ko');
+    if (!played.done) sfx.whistle();
+    afterPlayed(played);
+  };
+
+  // 한 경기씩: 문자중계로 보기 (결과는 시작할 때 계산해서 저장)
+  const watch = () => {
+    sfx.unlock();
+    if (!wc.live) {
+      const started = startLive(wc);
+      update((s) => ({ ...s, wc: started }));
+    }
+    setShowLive(true);
+  };
+  const onPens = (orders) => {
+    const withPens = setLivePens(wc, orders);
+    update((s) => ({ ...s, wc: withPens }));
+  };
+  const onLiveFinish = () => {
+    const id = wc.live.id;
+    const played = finishLive(wc);
+    update((s) => ({ ...s, wc: played }));
+    setShowLive(false);
+    setDetail(played.matches.find((m) => m.id === id));
+    afterPlayed(played);
   };
 
   const finish = () => {
@@ -56,13 +79,13 @@ export default function WorldCup({ state, update, go }) {
               <TeamChip team={wc.teams[next.b]} />
             </div>
             <div className="next-actions">
-              <button className="btn btn-gold" onClick={() => run(playNext, true)}>
-                ▶ 경기 시작
+              <button className="btn btn-gold" onClick={watch}>
+                {wc.live ? '📻 중계 이어 보기' : '📻 경기 시작 (문자중계)'}
               </button>
-              <button className="btn btn-blue" onClick={() => run(playStage)}>
+              <button className="btn btn-blue" disabled={!!wc.live} onClick={() => run(playStage)}>
                 ⏩ {STAGE_NAME[next.stage]} 모두 진행
               </button>
-              <button className="btn btn-ghost" onClick={() => run(playAll)}>
+              <button className="btn btn-ghost" disabled={!!wc.live} onClick={() => run(playAll)}>
                 ⏭ 끝까지
               </button>
             </div>
@@ -87,6 +110,18 @@ export default function WorldCup({ state, update, go }) {
         {tab === 'stats' && <StatsView wc={wc} />}
       </main>
       {detail && <MatchDetail match={detail} teams={wc.teams} onClose={() => setDetail(null)} />}
+      {wc.live && showLive && (
+        <LiveMatch
+          key={wc.live.id}
+          match={wc.matches.find((m) => m.id === wc.live.id)}
+          live={wc.live}
+          teams={wc.teams}
+          stageLabel={stageLabel(wc.matches.find((m) => m.id === wc.live.id))}
+          onPens={onPens}
+          onFinish={onLiveFinish}
+          onHide={() => setShowLive(false)}
+        />
+      )}
     </>
   );
 }
