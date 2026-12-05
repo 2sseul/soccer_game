@@ -140,6 +140,8 @@ export default function Home({ state, update, reset, go, server, leaveServer }) 
 
 function Settings({ state, update, reset, server, onClose }) {
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmGame, setConfirmGame] = useState(false);
+  const inProgress = state.teams.length > 0 || !!state.draft || !!state.wc;
   const [fx, setFxState] = useState(getFx());
   const toggleFx = (k) => {
     setFx({ [k]: !fx[k] });
@@ -212,8 +214,29 @@ function Settings({ state, update, reset, server, onClose }) {
         </div>
         <div className="setting-item">
           <div>
-            <b>{SERVERS[server].name} 초기화</b>
-            <p className="muted">이 서버의 모든 팀, 진행 중인 월드컵, 역대 기록이 지워져요. 다른 서버는 그대로예요.</p>
+            <b>진행 중인 게임만 초기화</b>
+            <p className="muted">만든 팀, 만드는 중인 팀, 진행 중인 월드컵을 지우고 팀 1부터 다시 시작해요. 역대 월드컵 기록은 남아요.</p>
+          </div>
+          {confirmGame ? (
+            <button
+              className="btn btn-red"
+              onClick={() => {
+                update((s) => ({ ...s, teams: [], draft: null, wc: null }));
+                onClose();
+              }}
+            >
+              정말 초기화
+            </button>
+          ) : (
+            <button className="btn btn-ghost" disabled={!inProgress} onClick={() => setConfirmGame(true)}>
+              초기화
+            </button>
+          )}
+        </div>
+        <div className="setting-item">
+          <div>
+            <b>{SERVERS[server].name} 전체 초기화</b>
+            <p className="muted">이 서버의 모든 팀, 진행 중인 월드컵, 역대 기록까지 전부 지워져요. 다른 서버는 그대로예요.</p>
           </div>
           {confirmReset ? (
             <button

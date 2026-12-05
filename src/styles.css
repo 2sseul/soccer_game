@@ -682,3 +682,14 @@ h2, h3 { margin: 0; }
   color: inherit; font: inherit; font-weight: 600;
 }
 .sp-row select option { color: #111; }
+
+/* 우승 화면: 폭죽·긴 이름 때문에 화면이 좌우로 밀리지 않게 */
+html, body { overflow-x: clip; }
+.page, .champion { overflow-x: clip; max-width: 100%; }
+.podium { flex-wrap: wrap; }
+.podium span { min-width: 0; overflow-wrap: anywhere; }
+.leaders { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.leader-card { min-width: 0; }
+.leader-name, .leader-team { overflow-wrap: anywhere; }
+.champ-name { overflow-wrap: anywhere; }
+.update-toast span { min-width: 0; }
