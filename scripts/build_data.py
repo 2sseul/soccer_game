@@ -337,7 +337,9 @@ WIKI_NAME = {"Korea, South": "South Korea", "Korea, North": "North Korea", "Tür
 def nat_line(p, country):
     """이 나라 A대표 줄 [출전|None, 골] (없으면 None)"""
     w = WIKI_NAME.get(country, country).lower()
-    rows = [x for x in H.senior(p["nat"]) if w in x[0].lower()]
+    sr = H.senior(p["nat"])
+    # 이름이 그 나라로 시작하는 줄 먼저 (Niger ↔ Nigeria, Guinea ↔ Equatorial Guinea 구분)
+    rows = [x for x in sr if (x[0].lower() + " ").startswith(w + " ")] or [x for x in sr if w in x[0].lower()]
     if country == "Germany":
         rows = [x for x in rows if "east germany" not in x[0].lower()]
     if not rows:
@@ -461,7 +463,8 @@ for pid, e_ in entries.items():
     else:
         row = [pid, e_["ovr"], e_["mask"], e_["apps"], e_["goals"], 0]
         season, cname, ld = e_["season"], e_["club"], e_["land"]
-        nspan[k] = e_["span"]
+        a_, b_ = e_["span"].split("~")
+        nspan[k] = a_ if a_ == b_ else e_["span"]
     nts.setdefault(e_["c"], {}).setdefault(str(season), []).append(row)
     nplayers[k] = e_["name"]
     nclub[k] = clubidx.setdefault(cname, len(clubidx))

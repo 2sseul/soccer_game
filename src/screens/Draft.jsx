@@ -116,7 +116,7 @@ function ClubStage({ state, go, setDraft, server }) {
               <div className="roll-caption">
                 {club.flag} {nation ? `${club.teamName}${club.confed ? ` · ${CONFED_NAME[club.confed]}` : ''}` : club.leagueName}
               </div>
-              <p className="hint center">{nation ? '이 나라 국적 선수로만 11명을 채워요.' : '이 팀에서 뛰었던 선수로만 11명을 채워요.'}</p>
+              <p className="hint center">{nation ? '이 나라 국가대표로 뛴 선수로만 11명을 채워요.' : '이 팀에서 뛰었던 선수로만 11명을 채워요.'}</p>
               <button className="btn btn-gold btn-block" onClick={() => setDraft({ clubOk: true })}>
                 {draft.formation ? '계속하기 →' : '포메이션 고르기 →'}
               </button>
@@ -740,7 +740,7 @@ function LegendRound({ state, update, go, setDraft, server }) {
         <p className="hint center">
           {cands
             ? '마음에 드는 선수 한 명을 눌러 고정하세요. 나머지 자리는 다시 랜덤으로 돌아요.'
-            : `${club.flag} ${club.teamName} ${server === 's4' ? '국적' : '역대'} 선수 중 포지션마다 한 명씩 랜덤으로 나와요.`}
+            : `${club.flag} ${club.teamName} ${server === 's4' ? '국가대표' : '역대'} 선수 중 포지션마다 한 명씩 랜덤으로 나와요.`}
         </p>
         <div className={rolling ? 'pitch-rolling' : ''}>
           <Pitch
@@ -788,7 +788,7 @@ function LegendRound({ state, update, go, setDraft, server }) {
                           {p.intl !== undefined
                             ? p.intl
                               ? `A매치 ${p.intl[0]}경기 ${p.intl[1]}골`
-                              : 'A매치 기록 없음'
+                              : 'A매치 출전 (횟수 미확인)'
                             : `클럽 통산 ${p.apps}경기 ${p.goals}골${p.assists === null ? '' : ` ${p.assists}도움`}`}
                         </span>
                       </div>
