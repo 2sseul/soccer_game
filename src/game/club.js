@@ -16,6 +16,25 @@ const CHAMPIONS = new Set([
   '610', '234', '383', '294', '720', '371', '244', '583', // 아약스, 페예노르트, PSV, 벤피카, 포르투, 셀틱, 마르세유, PSG
 ]);
 
+// 월드컵 16강(또는 그에 해당하는 단계) 이상에 오른 적이 있는 나라(1930~2026): 서버4에서 WC16_W 배 더 자주 나옴
+//   16강전이 없던 대회는 조별리그(1라운드)를 통과한 나라. 전신 포함: 서독·동독, 소련, 체코슬로바키아, 유고슬라비아
+const WC16_W = 3;
+const WC16 = new Set([
+  'Germany', 'Italy', 'France', 'Spain', 'England', 'Netherlands', 'Portugal', 'Belgium', 'Croatia', 'Sweden', 'Denmark', 'Switzerland',
+  'Poland', 'Czech Republic', 'Slovakia', 'Russia', 'Ukraine', 'Romania', 'Bulgaria', 'Hungary', 'Austria', 'Serbia', 'Ireland',
+  'Northern Ireland', 'Wales', 'Norway', 'Türkiye', 'Greece',
+  'Brazil', 'Argentina', 'Uruguay', 'Chile', 'Colombia', 'Paraguay', 'Peru', 'Ecuador',
+  'Mexico', 'United States', 'Costa Rica', 'Cuba', 'Canada',
+  'Cameroon', 'Nigeria', 'Senegal', 'Ghana', 'Morocco', 'Algeria', 'Egypt',
+  'Korea, South', 'Korea, North', 'Japan', 'Australia', 'Saudi Arabia',
+]);
+// 서버3·4에서 그 팀(나라)이 다른 팀보다 몇 배 자주 나올지
+const teamWeight = (tid) => (CHAMPIONS.has(tid) ? CHAMP_W : WC16.has(tid) ? WC16_W : 1);
+const weightedRand = (tids) => {
+  let r = Math.random() * tids.reduce((a, t) => a + teamWeight(t), 0);
+  return tids.find((t) => (r -= teamWeight(t)) < 0) || tids[tids.length - 1];
+};
+
 export const clubKey = (c) => `${c.league}:${c.teamId}`;
 
 // 그 클럽에서 뛴 모든 선수: pid → 모든 시즌 포지션 합집합
@@ -119,7 +138,7 @@ export function rollClub(all, formation, excludedKeys, legend = false, quota = n
     }))
     .filter((l) => l.teams.length);
   if (!leagues.length) return null;
-  const picked = pickLeagueTeam(leagues, legend ? (tid) => (CHAMPIONS.has(tid) ? CHAMP_W : 1) : undefined);
+  const picked = pickLeagueTeam(leagues, legend ? teamWeight : undefined);
   const { meta, data, teams } = picked.league;
   let { teamId } = picked;
   if (quota && data.confed) {
@@ -132,7 +151,7 @@ export function rollClub(all, formation, excludedKeys, legend = false, quota = n
     if (confs.length) {
       let r = Math.random() * confs.reduce((a, c) => a + quota[c], 0);
       const conf = confs.find((c) => (r -= quota[c]) <= 0) || confs[confs.length - 1];
-      teamId = rand(byConf[conf]);
+      teamId = weightedRand(byConf[conf]);
     }
   }
   return {
