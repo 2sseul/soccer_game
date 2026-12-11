@@ -277,7 +277,7 @@ function Settings({ state, update, reset, server, onClose }) {
           )}
         </div>
         <p className="muted small">
-          데이터: transfermarkt-datasets (CC0) · 2013/14 ~ 2025/26 시즌 · 프리미어리그 전체 팀 + 라리가·분데스리가·세리에 A·리가 포르투갈에서 챔피언스리그 본선에 나갔던 팀.
+          데이터: transfermarkt-datasets (CC0) · 2013/14 ~ 2025/26 시즌 · 프리미어리그 전체 팀 + 라리가·세리에 A·분데스리가에서 챔피언스리그 본선에 나갔던 팀 + 그 외 유럽 명문 21팀.
           <br />
           버전 {APP_VERSION}
         </p>

@@ -131,7 +131,7 @@ function ClubStage({ state, go, setDraft, server }) {
                         .map(([c, n]) => `${CONFED_NAME[c]} ${n}`)
                         .join(' · ')}` : ''
                     }`
-                  : '팀은 이번 한 번만 정해지고 다시 돌릴 수 없어요. 프리미어리그는 전체 팀, 다른 리그는 챔피언스리그에 나갔던 팀만 나오고, 이미 만든 팀은 나오지 않아요.'}
+                  : '팀은 이번 한 번만 정해지고 다시 돌릴 수 없어요. 프리미어리그 전체 팀, 라리가·세리에 A·분데스리가의 챔피언스리그 출전팀, 그 외 유럽 명문 팀이 나오고, 이미 만든 팀은 나오지 않아요.'}
               </p>
               <button className="btn btn-gold btn-block spin-btn" disabled={!all || spinning} onClick={spin}>
                 {all ? (nation ? '🎰 나라 돌리기' : '🎰 팀 돌리기') : '선수 데이터 불러오는 중…'}
@@ -439,7 +439,7 @@ function DraftRound({ state, update, go, setDraft, server }) {
 
 function SpinPanel({ ready, onSpin, isClub, club, teamItems, clubSpinning, onClubDone }) {
   let label = '🎰 팀 · 시즌 돌리기';
-  let hint = '5개 리그 중 한 리그 → 그 리그의 팀(프리미어리그는 전체, 나머지는 챔피언스리그 출전팀) → 시즌 순서로 랜덤으로 뽑혀요. 다시 돌릴 수 없어요.';
+  let hint = '프리미어리그·라리가·세리에 A·분데스리가·그 외 유럽 명문 중 하나 → 팀 → 시즌 순서로 랜덤으로 뽑혀요. 다시 돌릴 수 없어요.';
   if (isClub && !club) {
     label = '🎰 팀 돌리기';
     hint = '팀은 이번 한 번만 정해져요. 이 팀에서 뛰었던 선수로만 11명을 채워요. 이미 만든 팀은 나오지 않아요.';

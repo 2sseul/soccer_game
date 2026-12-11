@@ -69,11 +69,26 @@ LEAGUES = {
     "AUS1": ("A리그", "호주", "🇦🇺"),
 }
 # 게임에 실제로 나오는 리그 (OVR 계산 기준 분포는 CORE 전체로 유지)
-ENABLED = ["GB1", "ES1", "L1", "IT1", "PO1"]
-# 챔피언스리그(본선, competition_id "CL") 경기를 한 번이라도 치른 클럽만 게임에 등장
-UCL_ONLY = True
-# 챔피언스리그 조건 없이 전체 팀이 나오는 리그
+ENABLED = ["GB1", "ES1", "IT1", "L1", "FR1", "PO1", "NL1", "BE1", "TR1", "SC1", "GR1", "UKR1", "A1"]
+# 리그별로 나오는 팀
+#   GB1: 전체 / ES1·IT1·L1: 챔피언스리그 본선에 한 번이라도 나간 팀 (예선·플레이오프 탈락만 있는 팀은 제외)
+#   그 외 리그: 아래 PICKED 의 팀만
 ALL_TEAMS = {"GB1"}
+# 데이터(2012/13~2025/26)에는 없지만 챔피언스리그 본선에 나간 적이 있는 팀
+UCL_EXTRA = {
+    150, 237, 897, 940,       # 레알 베티스(05/06), 마요르카(01/02), 데포르티보(00~05), 셀타(03/04)
+    130, 410, 430, 1047,      # 파르마(97/98), 우디네세(05/06), 피오렌티나(99/00·08~10), 코모(26/27)
+    41, 44, 86,               # 함부르크(00/01·06/07), 헤르타(99/00), 브레멘(93/94·04~11)
+}
+PICKED = {
+    "FR1": {583, 162, 1082, 244, 1041},   # PSG, 모나코, 릴, 마르세유, 리옹
+    "PO1": {336, 294, 720},               # 스포르팅, 벤피카, 포르투
+    "NL1": {610, 383, 234},               # 아약스, PSV, 페예노르트
+    "BE1": {58, 2282},                    # 안더레흐트, 클럽 브뤼헤
+    "TR1": {141, 36, 114},                # 갈라타사라이, 페네르바체, 베식타스
+    "SC1": {371, 124},                    # 셀틱, 레인저스
+    "GR1": {683}, "UKR1": {660}, "A1": {409},  # 올림피아코스, 샤흐타르, 잘츠부르크
+}
 
 # 단일 연도 시즌 리그: 데이터의 season N = 실제 N+1 년 시즌 (화면에 "2025" 처럼 표시)
 CALENDAR = {"ARG1", "BRA1", "JAP1", "MLS1", "NO1", "RSK1", "SE1", "MEX1"}
@@ -200,8 +215,11 @@ league_index = []
 for lid in ENABLED:
     kname, country, flag = LEAGUES[lid]
     mem = membership[membership.competition_id == lid]
-    if UCL_ONLY and lid not in ALL_TEAMS:
-        mem = mem[mem.club_id.isin(ucl_clubs)]
+    if lid in PICKED:
+        # 리그 데이터가 최근 시즌뿐인 팀(잘츠부르크 등)도 유럽 대항전 기록이 있는 시즌까지 전부
+        mem = ps[ps.club_id.isin(PICKED[lid]) & (ps.season >= 2013)][["club_id", "season"]].drop_duplicates()
+    elif lid not in ALL_TEAMS:
+        mem = mem[mem.club_id.isin(ucl_clubs | UCL_EXTRA)]
     sub = ps.merge(mem[["club_id", "season"]], on=["club_id", "season"])
     if sub.empty:
         continue
@@ -225,7 +243,8 @@ for lid in ENABLED:
     with open(os.path.join(OUT, "leagues", f"{lid}.json"), "w", encoding="utf-8") as f:
         json.dump({"teams": teams, "players": players, "img": imgs, "ts": ts, "cm": cm}, f, ensure_ascii=False, separators=(",", ":"))
     league_index.append({"id": lid, "name": kname, "country": country, "flag": flag,
-                         "teams": len(ts), "seasons": [seasons[0], seasons[-1]], "calendar": lid in CALENDAR})
+                         "teams": len(ts), "seasons": [seasons[0], seasons[-1]], "calendar": lid in CALENDAR,
+                         **({"group": "etc"} if lid in PICKED else {})})
     print(f"{lid:5} {kname:16} teams={len(ts):3} seasons={seasons[0]}-{seasons[-1]}")
 
 with open(os.path.join(OUT, "leagues.json"), "w", encoding="utf-8") as f:

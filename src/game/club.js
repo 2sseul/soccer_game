@@ -1,6 +1,6 @@
 // 서버2 (원클럽): 팀은 처음 한 번만 랜덤, 이후 라운드마다 그 팀의 시즌만 랜덤
 import { acceptMask, formationById, FORMATIONS } from './positions.js';
-import { makePick, openSlots, squadOf, usedPids } from './draft.js';
+import { makePick, openSlots, pickLeagueTeam, squadOf, usedPids } from './draft.js';
 import { seasonLabel } from './data.js';
 
 const rand = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -92,7 +92,7 @@ export function remainingQuota(size, madeTeams, confedMap = {}) {
   return q;
 }
 
-// 리그 랜덤(같은 확률) → 팀 랜덤. 이미 만든 팀과, 11명을 다 채울 수 없는 팀은 제외
+// 리그 랜덤(같은 확률, 작은 리그들은 하나로 묶음) → 팀 랜덤. 이미 만든 팀과, 11명을 다 채울 수 없는 팀은 제외
 // quota(서버4): 남은 쿼터가 있는 대륙 중 남은 수만큼의 확률로 대륙을 먼저 뽑고 → 그 대륙 나라 중 랜덤
 // formation 이 없으면(팀 먼저 → 포메이션은 나중) 어느 포메이션이든 하나라도 채울 수 있으면 OK
 export function rollClub(all, formation, excludedKeys, legend = false, quota = null) {
@@ -110,8 +110,9 @@ export function rollClub(all, formation, excludedKeys, legend = false, quota = n
     }))
     .filter((l) => l.teams.length);
   if (!leagues.length) return null;
-  const { meta, data, teams } = rand(leagues);
-  let teamId = rand(teams);
+  const picked = pickLeagueTeam(leagues);
+  const { meta, data, teams } = picked.league;
+  let { teamId } = picked;
   if (quota && data.confed) {
     const byConf = {};
     for (const tid of teams) {

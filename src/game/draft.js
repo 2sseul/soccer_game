@@ -23,15 +23,23 @@ export function validTeamSeasons(league, formation, picks) {
   return out;
 }
 
-// 리그 랜덤(모든 리그 같은 확률) → 그 리그의 팀 랜덤 → 그 팀의 (유효한) 시즌 랜덤
+// 리그 랜덤(같은 확률). 팀이 몇 개뿐인 리그들(meta.group 이 같은 리그)은 하나로 묶어서 뽑고, 그 안에서는 팀마다 같은 확률
+// leagues: [{ meta, teams: [teamId] , ... }] → { league, teamId }
+export function pickLeagueTeam(leagues) {
+  const groups = {};
+  for (const l of leagues) for (const teamId of l.teams) (groups[l.meta.group || l.meta.id] ??= []).push({ league: l, teamId });
+  return rand(rand(Object.values(groups)));
+}
+
+// 리그 랜덤(pickLeagueTeam) → 그 리그의 팀 랜덤 → 그 팀의 (유효한) 시즌 랜덤
 // all: [{ meta, data }] (loadAllLeagues 결과)
 export function rollTeamSeason(all, formation, picks) {
   const leagues = all
     .map(({ meta, data }) => ({ meta, data, valid: validTeamSeasons(data, formation, picks) }))
-    .filter((l) => Object.keys(l.valid).length);
+    .map((l) => ({ ...l, teams: Object.keys(l.valid) }))
+    .filter((l) => l.teams.length);
   if (!leagues.length) return null;
-  const { meta, data: league, valid } = rand(leagues);
-  const teamId = rand(Object.keys(valid));
+  const { league: { meta, data: league, valid }, teamId } = pickLeagueTeam(leagues);
   const season = Number(rand(valid[teamId]));
   return {
     league: meta.id,

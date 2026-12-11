@@ -16,19 +16,7 @@
   "name": "라리가",
   "country": "스페인",
   "flag": "🇪🇸",
-  "teams": 10,
-  "seasons": [
-   2013,
-   2025
-  ],
-  "calendar": false
- },
- {
-  "id": "L1",
-  "name": "분데스리가",
-  "country": "독일",
-  "flag": "🇩🇪",
-  "teams": 11,
+  "teams": 14,
   "seasons": [
    2013,
    2025
@@ -40,7 +28,7 @@
   "name": "세리에 A",
   "country": "이탈리아",
   "flag": "🇮🇹",
-  "teams": 8,
+  "teams": 12,
   "seasons": [
    2013,
    2025
@@ -48,15 +36,132 @@
   "calendar": false
  },
  {
-  "id": "PO1",
-  "name": "리가 포르투갈",
-  "country": "포르투갈",
-  "flag": "🇵🇹",
-  "teams": 4,
+  "id": "L1",
+  "name": "분데스리가",
+  "country": "독일",
+  "flag": "🇩🇪",
+  "teams": 14,
   "seasons": [
    2013,
    2025
   ],
   "calendar": false
+ },
+ {
+  "id": "FR1",
+  "name": "리그 1",
+  "country": "프랑스",
+  "flag": "🇫🇷",
+  "teams": 5,
+  "seasons": [
+   2013,
+   2025
+  ],
+  "calendar": false,
+  "group": "etc"
+ },
+ {
+  "id": "PO1",
+  "name": "리가 포르투갈",
+  "country": "포르투갈",
+  "flag": "🇵🇹",
+  "teams": 3,
+  "seasons": [
+   2013,
+   2025
+  ],
+  "calendar": false,
+  "group": "etc"
+ },
+ {
+  "id": "NL1",
+  "name": "에레디비시",
+  "country": "네덜란드",
+  "flag": "🇳🇱",
+  "teams": 3,
+  "seasons": [
+   2013,
+   2025
+  ],
+  "calendar": false,
+  "group": "etc"
+ },
+ {
+  "id": "BE1",
+  "name": "주필러 프로리그",
+  "country": "벨기에",
+  "flag": "🇧🇪",
+  "teams": 2,
+  "seasons": [
+   2013,
+   2025
+  ],
+  "calendar": false,
+  "group": "etc"
+ },
+ {
+  "id": "TR1",
+  "name": "쉬페르리그",
+  "country": "튀르키예",
+  "flag": "🇹🇷",
+  "teams": 3,
+  "seasons": [
+   2013,
+   2025
+  ],
+  "calendar": false,
+  "group": "etc"
+ },
+ {
+  "id": "SC1",
+  "name": "스코티시 프리미어십",
+  "country": "스코틀랜드",
+  "flag": "🏴󠁧󠁢󠁳󠁣󠁴󠁿",
+  "teams": 2,
+  "seasons": [
+   2013,
+   2025
+  ],
+  "calendar": false,
+  "group": "etc"
+ },
+ {
+  "id": "GR1",
+  "name": "수페르리가 엘라다",
+  "country": "그리스",
+  "flag": "🇬🇷",
+  "teams": 1,
+  "seasons": [
+   2013,
+   2025
+  ],
+  "calendar": false,
+  "group": "etc"
+ },
+ {
+  "id": "UKR1",
+  "name": "우크라이나 프리미어리그",
+  "country": "우크라이나",
+  "flag": "🇺🇦",
+  "teams": 1,
+  "seasons": [
+   2013,
+   2025
+  ],
+  "calendar": false,
+  "group": "etc"
+ },
+ {
+  "id": "A1",
+  "name": "오스트리아 분데스리가",
+  "country": "오스트리아",
+  "flag": "🇦🇹",
+  "teams": 1,
+  "seasons": [
+   2013,
+   2025
+  ],
+  "calendar": false,
+  "group": "etc"
  }
 ]
