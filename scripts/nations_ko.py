@@ -144,3 +144,12 @@ assert WORLD_CUP <= set(NATIONS)
 
 # 월드컵 출전국 중 FIFA 랭킹 100위 밖 (2026년 11월 발표 기준) → 서버4에 안 나옴. 랭킹이 바뀌면 여기만 고치면 됨
 OUT_OF_TOP100 = {"El Salvador", "Trinidad and Tobago", "Togo", "Indonesia", "Korea, North", "Kuwait", "Cuba"}
+
+# 월드컵 본선에 나간 적은 없지만 FIFA 랭킹 100위 안인 나라 (2026년 11월 발표 기준) → 서버4에 나옴
+TOP100_NO_WC = {
+    "Venezuela", "Mali", "Burkina Faso", "Albania", "North Macedonia", "Georgia", "Finland", "Montenegro", "Kosovo", "Guinea", "Oman",
+    "Benin", "Gabon", "Syria", "Uganda", "Thailand", "Zambia", "Palestine", "Belarus", "Bahrain", "Guatemala", "Mozambique", "Vietnam",
+    "Tajikistan",
+}
+SERVER4 = (WORLD_CUP - OUT_OF_TOP100) | TOP100_NO_WC  # 서버4에 나오는 나라 = FIFA 랭킹 100위 안
+assert SERVER4 <= set(NATIONS) and len(SERVER4) == 100

@@ -21,7 +21,7 @@ import pandas as pd
 
 sys.path.insert(0, os.path.dirname(__file__))
 import history as H  # noqa: E402
-from nations_ko import ALIASES, CONFED, LANDS, NATIONS, OUT_OF_TOP100, WORLD_CUP  # noqa: E402
+from nations_ko import ALIASES, CONFED, LANDS, NATIONS, SERVER4  # noqa: E402
 
 RAW, OUT = sys.argv[1], sys.argv[2]
 
@@ -493,8 +493,8 @@ for pid, e_ in entries.items():
         nintl[k] = e_["intl"]
     if pid in images:
         nimgs[k] = images[pid]
-# 월드컵 본선에 나간 적이 없거나 FIFA 랭킹 100위 밖이거나 선수가 11명 미만인 나라는 뺌. 11명을 채울 수 있는 포메이션이 하나라도 있는지는 게임에서 확인
-for country in [c for c, ss in nts.items() if sum(len(v) for v in ss.values()) < 11 or c not in WORLD_CUP - OUT_OF_TOP100]:
+# FIFA 랭킹 100위 밖이거나 선수가 11명 미만인 나라는 뺌. 11명을 채울 수 있는 포메이션이 하나라도 있는지는 게임에서 확인
+for country in [c for c, ss in nts.items() if sum(len(v) for v in ss.values()) < 11 or c not in SERVER4]:
     del nts[country]
 for country in nts:
     nteams[country], nflags[country] = NATIONS[country]
