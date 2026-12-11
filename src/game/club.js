@@ -5,6 +5,9 @@ import { seasonLabel } from './data.js';
 
 const rand = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
+// 뽑아 둔 클럽이 지금 데이터에 있는지 (리그·팀 구성이 바뀌면 예전에 뽑은 클럽이 없을 수 있음)
+export const clubExists = (all, club) => all.some((l) => l.meta.id === club.league && l.data.ts[club.teamId]);
+
 export const clubKey = (c) => `${c.league}:${c.teamId}`;
 
 // 그 클럽에서 뛴 모든 선수: pid → 모든 시즌 포지션 합집합
@@ -183,6 +186,7 @@ export function legendPlayers(league, teamId) {
           pid, name: league.players[pid] || String(pid), img: league.img?.[pid] || null,
           ovr, mask, apps, goals, assists, season: Number(season),
           club: league.club?.[pid] || null, // 국가대표: 최고 시즌의 소속 클럽
+          land: league.lands?.[league.clubIn?.[pid]] || null, // 국가대표: 그 클럽 리그의 나라 ("🇪🇸 스페인")
           ...(league.intl ? { intl: league.intl[pid] || null } : {}), // 국가대표: [A매치 출전, 골]
         });
         continue;

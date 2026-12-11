@@ -1,11 +1,10 @@
 // 경기 문자중계: 미리 계산된 결과(wc.live)를 분 단위로 공개
-// 페널티킥·프리킥 기회가 오면 시계를 멈추고 찰 선수를 고름 → 그 선수 OVR 로 성공 여부가 정해짐
+// 페널티킥·프리킥 기회가 오면 시계를 멈추고 찰 선수를 고름 → 그 선수에 따라 성공 여부가 정해짐
 // 승부차기까지 가면 양 팀 키커 5명을 고르고, 한 명씩 차는 장면을 보여 줌
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Ovr } from './ui.jsx';
 import PlayerPhoto from './PlayerPhoto.jsx';
 import PitchView from './PitchView.jsx';
-import { lineup, rankTakers, recommendedTakers, setPieceChance } from '../game/sim.js';
+import { lineup, rankTakers, recommendedTakers } from '../game/sim.js';
 import { sfx } from '../sfx.js';
 
 const SPEEDS = [1, 2, 4];
@@ -96,7 +95,7 @@ export default function LiveMatch({ match, live, teams, stageLabel, onPens, onSe
   useEffect(() => {
     if (kicks === 0) return;
     const k = kickSeq[kicks - 1];
-    if (k.ok) sfx.place(false);
+    if (k.ok) sfx.place();
     else sfx.stop();
   }, [kicks, kickSeq]);
   useEffect(() => {
@@ -273,7 +272,6 @@ function PenaltyPicker({ team, sideLabel, value, onChange, onConfirm }) {
                 <div className="pr-main">
                   <div className="pr-name">{p.name}</div>
                 </div>
-                <Ovr value={p.ovr} />
               </button>
             </li>
           );
@@ -291,7 +289,7 @@ function PenaltyPicker({ team, sideLabel, value, onChange, onConfirm }) {
   );
 }
 
-// 페널티킥·프리킥 키커 고르기: 누르면 바로 차요. 성공 확률은 오늘 컨디션이 반영된 OVR 기준
+// 페널티킥·프리킥 키커 고르기: 누르면 바로 차요. 성공 확률은 키커 실력과 오늘 컨디션으로 정해짐(화면에는 안 보임)
 function SetPiecePicker({ opp, team, players, onPick }) {
   const ranked = useMemo(() => rankTakers(players, opp.type), [players, opp.type]);
   const label = opp.type === 'pk' ? '페널티킥' : '프리킥';
@@ -302,7 +300,7 @@ function SetPiecePicker({ opp, team, players, onPick }) {
           {opp.min}' {team.name} {label}!
         </b>
         <br />
-        <small className="muted">찰 선수를 고르세요. 오른쪽 숫자는 성공 확률이에요.</small>
+        <small className="muted">찰 선수를 고르세요.</small>
       </p>
       <ul className="player-list">
         {ranked.map((p, i) => (
@@ -312,9 +310,8 @@ function SetPiecePicker({ opp, team, players, onPick }) {
               <PlayerPhoto player={p} size={36} ring={false} />
               <div className="pr-main">
                 <div className="pr-name">{p.name}</div>
-                <div className="pr-meta">{i === 0 ? '추천 · ' : ''}오늘 OVR {p.ovr}</div>
+                {i === 0 && <div className="pr-meta">추천</div>}
               </div>
-              <b className="sp-pct">{Math.round(setPieceChance(opp.type, p.ovr) * 100)}%</b>
             </button>
           </li>
         ))}

@@ -1,18 +1,6 @@
 import { useEffect } from 'react';
 import { bit, posOf } from '../game/positions.js';
 
-export function ovrClass(ovr) {
-  if (ovr >= 90) return 'ovr-s';
-  if (ovr >= 85) return 'ovr-a';
-  if (ovr >= 80) return 'ovr-b';
-  if (ovr >= 72) return 'ovr-c';
-  return 'ovr-d';
-}
-
-export const Ovr = ({ value, big }) => (
-  <span className={`ovr ${ovrClass(value)} ${big ? 'ovr-big' : ''}`}>{Math.round(value)}</span>
-);
-
 export function PosChips({ mask, highlight = 0 }) {
   return (
     <span className="chips">

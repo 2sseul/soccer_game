@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import TeamView from '../components/TeamView.jsx';
-import { Modal, Ovr, TopBar } from '../components/ui.jsx';
+import { Modal, TopBar } from '../components/ui.jsx';
 import { SERVERS, isClubServer, isLegendServer, teamCount } from '../game/store.js';
-import { autoDraftClub, autoDraftLegend, clubKey, remainingQuota } from '../game/club.js';
+import { autoDraftClub, autoDraftLegend, clubExists, clubKey, remainingQuota } from '../game/club.js';
 import { autoDraft, teamOvr } from '../game/draft.js';
 import { loadPool } from '../game/data.js';
 import { getFx, setFx } from '../sfx.js';
@@ -110,7 +110,6 @@ export default function Home({ state, update, reset, go, server, leaveServer }) 
               <span className="team-no">#{i + 1}</span>
               <span className="team-name">{t.name}</span>
               <span className="team-sub">{t.formation}</span>
-              <Ovr value={t.ovr} />
             </button>
           ))}
           {draft && (
@@ -120,7 +119,6 @@ export default function Home({ state, update, reset, go, server, leaveServer }) 
               <span className="team-sub">
                 {draft.formation || '포메이션 선택 전'} · {draftPicks}/11
               </span>
-              {draftPicks > 0 && <Ovr value={teamOvr(draft.picks)} />}
             </button>
           )}
         </div>
@@ -161,7 +159,9 @@ function Settings({ state, update, reset, server, onClose }) {
       setFilling(`${i + 1} / ${remaining}`);
       await new Promise((r) => setTimeout(r)); // 진행 표시 갱신
       const no = state.teams.length + i + 1;
-      const base = i === 0 && (state.draft?.formation || state.draft?.club) ? state.draft : null;
+      // 만들던 팀부터 이어서 (클럽이 데이터에서 빠졌으면 버리고 새로 뽑음)
+      const usable = !state.draft?.club || clubExists(all, state.draft.club);
+      const base = i === 0 && usable && (state.draft?.formation || state.draft?.club) ? state.draft : null;
       if (isClubServer(server)) {
         const quota =
           server === 's4' ? remainingQuota(teamCount(state), [...state.teams, ...made], all[0]?.data.confed) : null;
@@ -277,7 +277,7 @@ function Settings({ state, update, reset, server, onClose }) {
           )}
         </div>
         <p className="muted small">
-          데이터: transfermarkt-datasets (CC0) · 2013/14 ~ 2025/26 시즌 · 9개 리그에서 챔피언스리그 본선에 나갔던 팀만. OVR은 시즌별 시장가치로 계산한 값이에요.
+          데이터: transfermarkt-datasets (CC0) · 2013/14 ~ 2025/26 시즌 · 프리미어리그 전체 팀 + 라리가·분데스리가·세리에 A·리가 포르투갈에서 챔피언스리그 본선에 나갔던 팀.
           <br />
           버전 {APP_VERSION}
         </p>

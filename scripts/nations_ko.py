@@ -66,3 +66,41 @@ for _conf, _s in _C.items():
         names = [_chunk] if (" " in _chunk.strip() and _chunk == _chunk.strip() and _chunk in NATIONS) else _chunk.split()
         for _n in names:
             CONFED[_n] = _conf
+
+# FIFA 회원국 중 위 목록에 없던 나라 (연맹별)
+_MORE = {
+    "UEFA": {"Liechtenstein": ("리히텐슈타인", "🇱🇮")},
+    "AFC": {
+        "Afghanistan": ("아프가니스탄", "🇦🇫"), "Bahrain": ("바레인", "🇧🇭"), "Bangladesh": ("방글라데시", "🇧🇩"),
+        "Bhutan": ("부탄", "🇧🇹"), "Brunei Darussalam": ("브루나이", "🇧🇳"), "Cambodia": ("캄보디아", "🇰🇭"), "Guam": ("괌", "🇬🇺"),
+        "Korea, North": ("북한", "🇰🇵"), "Kuwait": ("쿠웨이트", "🇰🇼"), "Laos": ("라오스", "🇱🇦"), "Macao": ("마카오", "🇲🇴"),
+        "Maldives": ("몰디브", "🇲🇻"), "Mongolia": ("몽골", "🇲🇳"), "Myanmar": ("미얀마", "🇲🇲"), "Nepal": ("네팔", "🇳🇵"),
+        "Pakistan": ("파키스탄", "🇵🇰"), "Palestine": ("팔레스타인", "🇵🇸"), "Sri Lanka": ("스리랑카", "🇱🇰"),
+        "Timor-Leste": ("동티모르", "🇹🇱"), "Turkmenistan": ("투르크메니스탄", "🇹🇲"), "Yemen": ("예멘", "🇾🇪"),
+    },
+    "CAF": {
+        "Botswana": ("보츠와나", "🇧🇼"), "Chad": ("차드", "🇹🇩"), "Djibouti": ("지부티", "🇩🇯"), "Eritrea": ("에리트레아", "🇪🇷"),
+        "Eswatini": ("에스와티니", "🇸🇿"), "Lesotho": ("레소토", "🇱🇸"), "Malawi": ("말라위", "🇲🇼"), "Mauritius": ("모리셔스", "🇲🇺"),
+        "Namibia": ("나미비아", "🇳🇦"), "Rwanda": ("르완다", "🇷🇼"), "Sao Tome and Principe": ("상투메 프린시페", "🇸🇹"),
+        "Seychelles": ("세이셸", "🇸🇨"), "Somalia": ("소말리아", "🇸🇴"), "Southern Sudan": ("남수단", "🇸🇸"), "Sudan": ("수단", "🇸🇩"),
+        "Tanzania": ("탄자니아", "🇹🇿"),
+    },
+    "CONCACAF": {
+        "Anguilla": ("앵귈라", "🇦🇮"), "Antigua and Barbuda": ("앤티가 바부다", "🇦🇬"), "Aruba": ("아루바", "🇦🇼"), "Bahamas": ("바하마", "🇧🇸"),
+        "Barbados": ("바베이도스", "🇧🇧"), "Bermuda": ("버뮤다", "🇧🇲"), "British Virgin Islands": ("영국령 버진아일랜드", "🇻🇬"),
+        "Cayman Islands": ("케이맨 제도", "🇰🇾"), "Cuba": ("쿠바", "🇨🇺"), "Dominica": ("도미니카 연방", "🇩🇲"), "Grenada": ("그레나다", "🇬🇩"),
+        "Guyana": ("가이아나", "🇬🇾"), "Montserrat": ("몬트세랫", "🇲🇸"), "St. Kitts & Nevis": ("세인트키츠 네비스", "🇰🇳"),
+        "St. Lucia": ("세인트루시아", "🇱🇨"), "St. Vincent & Grenadinen": ("세인트빈센트 그레나딘", "🇻🇨"),
+        "Turks and Caicos Islands": ("터크스 케이커스 제도", "🇹🇨"), "US Virgin Islands": ("미국령 버진아일랜드", "🇻🇮"),
+    },
+    "OFC": {
+        "American Samoa": ("아메리칸사모아", "🇦🇸"), "Cook Islands": ("쿡 제도", "🇨🇰"), "Fiji": ("피지", "🇫🇯"),
+        "New Caledonia": ("뉴칼레도니아", "🇳🇨"), "Papua New Guinea": ("파푸아뉴기니", "🇵🇬"), "Samoa": ("사모아", "🇼🇸"),
+        "Solomon Islands": ("솔로몬 제도", "🇸🇧"), "Tahiti": ("타히티", "🇵🇫"), "Tonga": ("통가", "🇹🇴"), "Vanuatu": ("바누아투", "🇻🇺"),
+    },
+}
+for _conf, _d in _MORE.items():
+    for _n, _v in _d.items():
+        NATIONS[_n] = _v
+        CONFED[_n] = _conf
+ALIASES["Neukaledonien"] = "New Caledonia"

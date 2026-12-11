@@ -69,9 +69,11 @@ LEAGUES = {
     "AUS1": ("A리그", "호주", "🇦🇺"),
 }
 # 게임에 실제로 나오는 리그 (OVR 계산 기준 분포는 CORE 전체로 유지)
-ENABLED = ["GB1", "ES1", "L1", "IT1", "FR1", "NL1", "PO1", "BE1", "TR1"]
+ENABLED = ["GB1", "ES1", "L1", "IT1", "PO1"]
 # 챔피언스리그(본선, competition_id "CL") 경기를 한 번이라도 치른 클럽만 게임에 등장
 UCL_ONLY = True
+# 챔피언스리그 조건 없이 전체 팀이 나오는 리그
+ALL_TEAMS = {"GB1"}
 
 # 단일 연도 시즌 리그: 데이터의 season N = 실제 N+1 년 시즌 (화면에 "2025" 처럼 표시)
 CALENDAR = {"ARG1", "BRA1", "JAP1", "MLS1", "NO1", "RSK1", "SE1", "MEX1"}
@@ -198,7 +200,7 @@ league_index = []
 for lid in ENABLED:
     kname, country, flag = LEAGUES[lid]
     mem = membership[membership.competition_id == lid]
-    if UCL_ONLY:
+    if UCL_ONLY and lid not in ALL_TEAMS:
         mem = mem[mem.club_id.isin(ucl_clubs)]
     sub = ps.merge(mem[["club_id", "season"]], on=["club_id", "season"])
     if sub.empty:

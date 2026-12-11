@@ -28,6 +28,10 @@ WIKI_NAME = {
     "Ireland": "Republic of Ireland", "Bosnia-Herzegovina": "Bosnia and Herzegovina",
     "The Gambia": "The Gambia", "Curacao": "Curaçao", "Hongkong": "Hong Kong", "Congo": "Republic of the Congo",
     "DR Congo": "Democratic Republic of the Congo", "Georgia": "Georgia (country)",
+    "Korea, North": "North Korea", "Brunei Darussalam": "Brunei", "Macao": "Macau", "Southern Sudan": "South Sudan",
+    "Sao Tome and Principe": "São Tomé and Príncipe", "St. Kitts & Nevis": "Saint Kitts and Nevis",
+    "St. Lucia": "Saint Lucia", "St. Vincent & Grenadinen": "Saint Vincent and the Grenadines",
+    "US Virgin Islands": "United States Virgin Islands",
 }
 
 

@@ -102,12 +102,9 @@ export const sfx = {
     vibrate(10);
   },
   // 자리에 배치: 뿅
-  place: (star) => {
+  place: () => {
     tone({ freq: 260, slideTo: 620, dur: 0.14, vol: 0.25 });
-    if (star) {
-      arp([1319, 1568, 2093], 0.06, { dur: 0.25, type: 'triangle', vol: 0.12, delay: 0.1 });
-      vibrate([40, 40, 40, 40, 120]);
-    } else vibrate(25);
+    vibrate(25);
   },
   // 팀 완성 / 우승: 팡파레
   fanfare: () => {

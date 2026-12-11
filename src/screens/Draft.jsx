@@ -4,7 +4,7 @@ import Reel from '../components/Reel.jsx';
 import PlayerPhoto from '../components/PlayerPhoto.jsx';
 import Burst from '../components/Burst.jsx';
 import { getFx, onFxChange, setFx, sfx } from '../sfx.js';
-import { Ovr, PosChips, TopBar } from '../components/ui.jsx';
+import { PosChips, TopBar } from '../components/ui.jsx';
 import { FORMATIONS, formationById, POS_GROUP, posOf } from '../game/positions.js';
 import { loadAllLeagues, loadPool, preloadPhotos, seasonLabel } from '../game/data.js';
 import {
@@ -13,7 +13,7 @@ import {
 import { isClubServer, isLegendServer, teamCount } from '../game/store.js';
 import { openSlots } from '../game/draft.js';
 import {
-  allowedFormations, clubKey, clubPool, clubSeasonLabels, CONFED_NAME, feasibleSlots, remainingQuota, rollClub, rollClubSeason,
+  allowedFormations, clubExists, clubKey, clubPool, clubSeasonLabels, CONFED_NAME, feasibleSlots, remainingQuota, rollClub, rollClubSeason,
   rollLegendCandidates,
 } from '../game/club.js';
 
@@ -23,6 +23,16 @@ export default function Draft({ state, update, go, server }) {
   const setDraft = (patch) => update((s) => ({ ...s, draft: { ...s.draft, ...patch } }));
   const clubMode = isClubServer(server); // 서버2·3: 팀 먼저 → 포메이션
   const size = teamCount(state);
+
+  // 만들던 팀의 클럽이 데이터에서 빠졌으면 팀 뽑기부터 다시 (11명을 다 골랐으면 그대로 완성)
+  useEffect(() => {
+    if (!clubMode || !draft.club || Object.keys(draft.picks).length === 11) return;
+    loadPool(server).then((all) => {
+      if (!clubExists(all, draft.club)) {
+        setDraft({ club: null, clubOk: false, formation: null, picks: {}, roll: null, cands: null });
+      }
+    }).catch(() => {}); // 불러오기 실패는 각 화면에서 표시
+  }, [server, draft.club]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (clubMode && (!draft.club || (!draft.formation && !draft.clubOk))) {
     return <ClubStage state={state} go={go} setDraft={setDraft} server={server} />;
@@ -121,7 +131,7 @@ function ClubStage({ state, go, setDraft, server }) {
                         .map(([c, n]) => `${CONFED_NAME[c]} ${n}`)
                         .join(' · ')}` : ''
                     }`
-                  : '팀은 이번 한 번만 정해지고 다시 돌릴 수 없어요. 챔피언스리그에 나갔던 팀만 나오고, 이미 만든 팀은 나오지 않아요.'}
+                  : '팀은 이번 한 번만 정해지고 다시 돌릴 수 없어요. 프리미어리그는 전체 팀, 다른 리그는 챔피언스리그에 나갔던 팀만 나오고, 이미 만든 팀은 나오지 않아요.'}
               </p>
               <button className="btn btn-gold btn-block spin-btn" disabled={!all || spinning} onClick={spin}>
                 {all ? (nation ? '🎰 나라 돌리기' : '🎰 팀 돌리기') : '선수 데이터 불러오는 중…'}
@@ -260,7 +270,7 @@ function DraftRound({ state, update, go, setDraft, server }) {
 
   const place = (slot) => {
     const pick = makePick(selected, draft.roll);
-    sfx.place(selected.ovr >= 90);
+    sfx.place();
     update((s) => ({ ...s, draft: { ...s.draft, picks: { ...s.draft.picks, [slot.id]: pick }, roll: null } }));
     setSelected(null);
     setAnim(null);
@@ -397,9 +407,6 @@ function DraftRound({ state, update, go, setDraft, server }) {
             highlight={highlight}
             onSlotClick={selected ? place : undefined}
           />
-          <div className="team-ovr-line">
-            현재 평균 OVR <Ovr value={teamOvr(draft.picks) || 0} />
-          </div>
         </aside>
       </main>
 
@@ -432,7 +439,7 @@ function DraftRound({ state, update, go, setDraft, server }) {
 
 function SpinPanel({ ready, onSpin, isClub, club, teamItems, clubSpinning, onClubDone }) {
   let label = '🎰 팀 · 시즌 돌리기';
-  let hint = '9개 리그 중 한 리그 → 그 리그의 팀(챔피언스리그 출전팀) → 시즌 순서로 랜덤으로 뽑혀요. 다시 돌릴 수 없어요.';
+  let hint = '5개 리그 중 한 리그 → 그 리그의 팀(프리미어리그는 전체, 나머지는 챔피언스리그 출전팀) → 시즌 순서로 랜덤으로 뽑혀요. 다시 돌릴 수 없어요.';
   if (isClub && !club) {
     label = '🎰 팀 돌리기';
     hint = '팀은 이번 한 번만 정해져요. 이 팀에서 뛰었던 선수로만 11명을 채워요. 이미 만든 팀은 나오지 않아요.';
@@ -477,7 +484,7 @@ function SquadList({ league, roll, formation, picks, onSelect, selectedPid, hide
       const any = (p.mask & om) !== 0;
       return { ...p, dup: used.has(p.pid), any, fits: any && slotsFor(p).length > 0 };
     })
-    .sort((a, b) => Number(b.fits && !b.dup) - Number(a.fits && !a.dup) || b.ovr - a.ovr);
+    .sort((a, b) => Number(b.fits && !b.dup) - Number(a.fits && !a.dup) || b.apps - a.apps);
 
   return (
     <div className="squad">
@@ -504,7 +511,7 @@ function SquadList({ league, roll, formation, picks, onSelect, selectedPid, hide
           return (
             <li key={p.pid}>
               <button
-                className={`player-row ${selectedPid === p.pid ? 'selected' : ''} ${p.ovr >= 90 && !disabled ? 'star' : ''}`}
+                className={`player-row ${selectedPid === p.pid ? 'selected' : ''}`}
                 disabled={disabled}
                 onClick={() => onSelect(p)}
               >
@@ -519,7 +526,6 @@ function SquadList({ league, roll, formation, picks, onSelect, selectedPid, hide
                   </div>
                   {disabled && <div className="pr-why">{p.dup ? '이미 우리 팀에 있는 선수' : p.any ? '넣으면 남은 자리를 다 채울 수 없어요' : '남은 자리에 못 들어가요'}</div>}
                 </div>
-                <Ovr value={p.ovr} big />
               </button>
             </li>
           );
@@ -559,8 +565,8 @@ function FinishTeam({ state, update, go, server }) {
           <Burst big />
         </div>
         <Pitch formationId={draft.formation} picks={draft.picks} />
-        <div className="team-ovr-line big">
-          {draft.formation} · 평균 OVR <Ovr value={teamOvr(draft.picks)} big />
+        <div className="finish-line">
+          {draft.formation}
         </div>
         <button className="btn btn-gold btn-block" onClick={save}>
           팀 저장하기
@@ -699,7 +705,7 @@ function LegendRound({ state, update, go, setDraft, server }) {
   const lock = () => {
     const pick = cands[sel];
     const picks = { ...draft.picks, [sel]: pick };
-    sfx.place(pick.ovr >= 90);
+    sfx.place();
     const next = openSlots(formation, picks).length ? rollLegendCandidates(league, club, formation, picks) : null;
     if (next) preloadPhotos(Object.values(next));
     update((s) => ({ ...s, draft: { ...s.draft, picks, cands: next } }));
@@ -746,9 +752,6 @@ function LegendRound({ state, update, go, setDraft, server }) {
             onSlotClick={cands && !rolling ? (slot) => (sfx.select(), setSel(slot.id)) : undefined}
           />
         </div>
-        <div className="team-ovr-line">
-          고정한 선수 평균 OVR <Ovr value={teamOvr(draft.picks) || 0} />
-        </div>
         {!cands && (
           <button className="btn btn-gold btn-block spin-btn" disabled={!league || rolling} onClick={roll}>
             {league ? `🎰 선수 ${11 - locked}명 돌리기` : '선수 데이터 불러오는 중…'}
@@ -761,7 +764,7 @@ function LegendRound({ state, update, go, setDraft, server }) {
               return (
                 <li key={sl.id}>
                   <button
-                    className={`player-row ${sel === sl.id ? 'selected' : ''} ${p.ovr >= 90 ? 'star' : ''}`}
+                    className={`player-row ${sel === sl.id ? 'selected' : ''}`}
                     onClick={() => {
                       sfx.select();
                       setSel(sl.id);
@@ -773,7 +776,15 @@ function LegendRound({ state, update, go, setDraft, server }) {
                       <div className="pr-name">{p.name}</div>
                       <div className="pr-meta">
                         <span className="pr-stats">
-                          최고 시즌 {p.club ? `${p.club} ` : ''}{p.seasonLabel} ·{' '}
+                          {p.club !== null ? (
+                            <>
+                              {p.club}
+                              {p.land && ` (${p.land})`} {p.seasonLabel}
+                              <br />
+                            </>
+                          ) : (
+                            <>최고 시즌 {p.seasonLabel} · </>
+                          )}
                           {p.intl !== undefined
                             ? p.intl
                               ? `A매치 ${p.intl[0]}경기 ${p.intl[1]}골`
@@ -782,7 +793,6 @@ function LegendRound({ state, update, go, setDraft, server }) {
                         </span>
                       </div>
                     </div>
-                    <Ovr value={p.ovr} big />
                   </button>
                 </li>
               );
@@ -797,7 +807,7 @@ function LegendRound({ state, update, go, setDraft, server }) {
           <div className="pb-text">
             <b>{selected.name}</b>
             <span>
-              {formation.slots.find((x) => x.id === sel)?.pos} · OVR {selected.ovr}
+              {formation.slots.find((x) => x.id === sel)?.pos}
             </span>
           </div>
           <button className="btn btn-gold" onClick={lock}>

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import MatchDetail from '../components/MatchDetail.jsx';
 import TeamView from '../components/TeamView.jsx';
 import { BracketView, GroupsView, StatsView } from '../components/WcViews.jsx';
-import { Ovr, TopBar } from '../components/ui.jsx';
+import { TopBar } from '../components/ui.jsx';
 
 export default function History({ state, go }) {
   const [open, setOpen] = useState(null);
@@ -59,7 +59,7 @@ export default function History({ state, go }) {
               >
                 <span className="hist-no">제{h.no}회</span>
                 <span className="hist-champ">
-                  🏆 {h.champion.name} <Ovr value={h.champion.ovr} />
+                  🏆 {h.champion.name}
                 </span>
                 <span className="muted small">
                   준우승 {h.runnerUp} · {new Date(h.date).toLocaleDateString('ko-KR')}

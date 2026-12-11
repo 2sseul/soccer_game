@@ -1,6 +1,5 @@
 import { formationById } from '../game/positions.js';
 import { shortName } from '../game/data.js';
-import { ovrClass } from './ui.jsx';
 import PlayerPhoto from './PlayerPhoto.jsx';
 
 function Shirt({ state }) {
@@ -48,7 +47,6 @@ export default function Pitch({ formationId, picks = {}, highlight, glowOpen, on
             {p && !compact ? (
               <span className="slot-photo">
                 <PlayerPhoto player={p} size="100%" />
-                <span className={`slot-ovr ${ovrClass(p.ovr)}`}>{p.ovr}</span>
                 <span className="slot-pos-tag">{s.pos}</span>
               </span>
             ) : (

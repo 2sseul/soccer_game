@@ -1,6 +1,5 @@
-import { Modal, Ovr } from './ui.jsx';
+import { Modal } from './ui.jsx';
 import { STAGE_NAME, GROUP_NAMES } from '../game/worldcup.js';
-import { ratings } from '../game/sim.js';
 
 export function scoreText(r) {
   if (!r) return 'vs';
@@ -15,14 +14,11 @@ export default function MatchDetail({ match, teams, onClose }) {
   const B = teams[match.b];
   const r = match.result;
   const stage = match.stage === 'group' ? `${GROUP_NAMES[match.group]}조 ${match.md}차전` : STAGE_NAME[match.stage];
-  const ra = ratings(A);
-  const rb = ratings(B);
   return (
     <Modal title={stage} onClose={onClose}>
       <div className="md-score">
         <div className={`md-team ${r.winner === 0 ? 'win' : ''}`}>
           <div className="md-name">{A.name}</div>
-          <Ovr value={ra.ovr} />
         </div>
         <div className="md-result">
           <div className="md-goals">
@@ -37,7 +33,6 @@ export default function MatchDetail({ match, teams, onClose }) {
         </div>
         <div className={`md-team ${r.winner === 1 ? 'win' : ''}`}>
           <div className="md-name">{B.name}</div>
-          <Ovr value={rb.ovr} />
         </div>
       </div>
 
@@ -74,9 +69,6 @@ export default function MatchDetail({ match, teams, onClose }) {
           <StatBar label="점유율" a={r.stats.poss[0]} b={r.stats.poss[1]} suffix="%" />
           <StatBar label="슈팅" a={r.stats.shots[0]} b={r.stats.shots[1]} />
           <StatBar label="기대득점(xG)" a={r.stats.xg[0]} b={r.stats.xg[1]} />
-          <StatBar label="공격력" a={ra.att} b={rb.att} />
-          <StatBar label="중원" a={ra.mid} b={rb.mid} />
-          <StatBar label="수비력" a={ra.def} b={rb.def} />
         </div>
       )}
       {r.mom && (

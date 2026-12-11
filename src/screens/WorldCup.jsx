@@ -3,10 +3,9 @@ import MatchDetail from '../components/MatchDetail.jsx';
 import LiveMatch from '../components/LiveMatch.jsx';
 import TeamView from '../components/TeamView.jsx';
 import { BracketView, GroupsView, Leaders, StatsView } from '../components/WcViews.jsx';
-import { Ovr, TopBar } from '../components/ui.jsx';
+import { TopBar } from '../components/ui.jsx';
 import Burst from '../components/Burst.jsx';
 import { sfx } from '../sfx.js';
-import { ratings } from '../game/sim.js';
 import {
   archive, currentStage, endLiveSegment, finishLive, GROUP_NAMES, nextMatch, playAll, playStage, resolveLive, setLivePens,
   startLive, STAGE_NAME,
@@ -144,7 +143,7 @@ function TeamChip({ team }) {
     <div className="team-chip">
       <div className="tc-name">{team.name}</div>
       <div className="tc-sub">
-        {team.formation} · <Ovr value={ratings(team).ovr} />
+        {team.formation}
       </div>
     </div>
   );
