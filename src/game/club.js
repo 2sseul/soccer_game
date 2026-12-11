@@ -24,9 +24,9 @@ const WC16 = new Set([
   'Poland', 'Czech Republic', 'Slovakia', 'Russia', 'Ukraine', 'Romania', 'Bulgaria', 'Hungary', 'Austria', 'Serbia', 'Ireland',
   'Northern Ireland', 'Wales', 'Norway', 'Türkiye', 'Greece',
   'Brazil', 'Argentina', 'Uruguay', 'Chile', 'Colombia', 'Paraguay', 'Peru', 'Ecuador',
-  'Mexico', 'United States', 'Costa Rica', 'Cuba', 'Canada',
+  'Mexico', 'United States', 'Costa Rica', 'Canada',
   'Cameroon', 'Nigeria', 'Senegal', 'Ghana', 'Morocco', 'Algeria', 'Egypt',
-  'Korea, South', 'Korea, North', 'Japan', 'Australia', 'Saudi Arabia',
+  'Korea, South', 'Japan', 'Australia', 'Saudi Arabia',
 ]);
 // 서버3·4에서 그 팀(나라)이 다른 팀보다 몇 배 자주 나올지
 const teamWeight = (tid) => (CHAMPIONS.has(tid) ? CHAMP_W : WC16.has(tid) ? WC16_W : 1);

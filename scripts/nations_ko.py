@@ -124,3 +124,23 @@ LANDS = {
     "Réunion": ("레위니옹", "🇷🇪"), "French Guiana": ("프랑스령 기아나", "🇬🇫"), "Northern Cyprus": ("북키프로스", ""), "Zanzibar": NATIONS["Tanzania"],
     "Jersey": ("저지섬", "🇯🇪"), "Guernsey": ("건지섬", "🇬🇬"), "Isle of Man": ("맨섬", "🇮🇲"), "Kiribati": ("키리바시", "🇰🇮"),
 }
+
+# 역대 월드컵 본선(1930~2026)에 한 번이라도 나간 나라 (서버4에 나오는 나라)
+#   전신 포함: 소련→러시아, 체코슬로바키아→체코·슬로바키아, 유고슬라비아→세르비아, 자이르→콩고민주공화국, 네덜란드령 동인도→인도네시아
+WORLD_CUP = {
+    "Austria", "Belgium", "Bosnia-Herzegovina", "Bulgaria", "Croatia", "Czech Republic", "Denmark", "England", "France", "Germany", "Greece",
+    "Hungary", "Iceland", "Ireland", "Israel", "Italy", "Netherlands", "Northern Ireland", "Norway", "Poland", "Portugal", "Romania", "Russia",
+    "Scotland", "Serbia", "Slovakia", "Slovenia", "Spain", "Sweden", "Switzerland", "Türkiye", "Ukraine", "Wales",
+    "Argentina", "Bolivia", "Brazil", "Chile", "Colombia", "Ecuador", "Paraguay", "Peru", "Uruguay",
+    "Canada", "Costa Rica", "Cuba", "Curacao", "El Salvador", "Haiti", "Honduras", "Jamaica", "Mexico", "Panama", "Trinidad and Tobago",
+    "United States",
+    "Algeria", "Angola", "Cameroon", "Cape Verde", "Cote d'Ivoire", "DR Congo", "Egypt", "Ghana", "Morocco", "Nigeria", "Senegal",
+    "South Africa", "Togo", "Tunisia",
+    "Australia", "China", "Indonesia", "Iran", "Iraq", "Japan", "Jordan", "Korea, North", "Korea, South", "Kuwait", "Qatar", "Saudi Arabia",
+    "United Arab Emirates", "Uzbekistan",
+    "New Zealand",
+}
+assert WORLD_CUP <= set(NATIONS)
+
+# 월드컵 출전국 중 FIFA 랭킹 100위 밖 (2026년 11월 발표 기준) → 서버4에 안 나옴. 랭킹이 바뀌면 여기만 고치면 됨
+OUT_OF_TOP100 = {"El Salvador", "Trinidad and Tobago", "Togo", "Indonesia", "Korea, North", "Kuwait", "Cuba"}
