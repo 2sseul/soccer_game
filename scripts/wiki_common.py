@@ -64,7 +64,7 @@ def parse(text):
         c, y = f.get(f"clubs{i}"), f.get(f"years{i}", "")
         if not c:
             continue
-        ys = [int(x) for x in re.findall(r"\b(?:19|20)\d\d\b", y)]
+        ys = [int(x) for x in re.findall(r"\b(?:18|19|20)\d\d\b", y)]
         if not ys:
             continue
         open_end = bool(re.search(r"(–|—|-|&ndash;|\{\{ndash\}\}|present)\s*$", y, re.I))

@@ -67,7 +67,8 @@ for part in chunks([q for q in country if q not in meta], 300):
         meta[q] = [int(m.group(1)) if m else None, b["t"]["value"]]
     save("meta", meta)
 print(f"meta: {len(meta)}", flush=True)
-todo = [q for q in country if meta.get(q)]
+# 게임에는 2000년 이후에 뛴 선수만 나오므로 그 전에 은퇴했을 나이의 선수는 받지 않음
+todo = [q for q in country if meta.get(q) and (meta[q][0] is None or meta[q][0] >= 1960)]
 print(f"with article: {len(todo)}", flush=True)
 
 

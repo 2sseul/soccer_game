@@ -216,6 +216,7 @@ for fn in os.listdir(os.path.join(OUT, "leagues")):  # 비활성 리그 파일 �
 club_names = clubs.set_index("club_id").name
 
 # 6-1) 역대 선수 (scripts/fetch_club_legends.py): 2013년 이전 시즌과 옛날 선수
+FIRST_SEASON = 2000   # 이 시즌(00/01) 이후에 뛴 선수만 (프론트 src/game/data.js 의 FIRST_SEASON 과 같게)
 MIN_APPS = 10   # 그 팀에서 통산 이 경기 수 이하로 뛴 선수는 안 나옴 (데이터의 모든 대회 출전, 위키백과 리그 출전 중 큰 값)
 legends = json.load(open(os.path.join(RAW, "wiki_legends.json")))
 tot_club = stats[stats.season >= 2013].groupby(["club_id", "player_id"])[["apps", "goals"]].sum()
@@ -293,7 +294,7 @@ for lid in ENABLED:
             ap, go = club_total(int(cid), pid)
             dmask = club_mask.get((int(cid), pid))
             mk = dmask or mk
-            if ap <= MIN_APPS or not mk:
+            if ap <= MIN_APPS or not mk or max(y for r in rng for y in r) < FIRST_SEASON:
                 continue
             o = best_club.get((int(cid), pid))
             if o is None:
@@ -412,7 +413,6 @@ _ntl = rd("game_lineups", ["game_id", "player_id", "type"])
 nt_played = set(_ntl[_ntl.game_id.isin(_ntg) & (_ntl.type == "starting_lineup")].player_id)
 nt_played |= set(apps[apps.game_id.isin(_ntg) & (apps.minutes_played > 0)].player_id)
 
-TIER_W = {"GB1": 4, "ES1": 4, "L1": 4, "IT1": 4, "FR1": 4, "NL1": 2, "PO1": 2, "BE1": 2, "TR1": 2}
 entries = {}   # pid → dict
 for p, country, ln in picked:
     tm_ = p["tm"]
@@ -423,6 +423,8 @@ for p, country, ln in picked:
     if not cl:
         continue
     ends = [H.spell_end(c[0], c[1], p["born"]) for c in cl]
+    if max(ends) <= FIRST_SEASON:
+        continue
     e_ = {"c": country, "name": p["name"], "intl": ln if ln and ln[0] else None, "modern": max(ends) >= 2014}
     if tm_ in best.index:
         e_["tm"] = tm_
@@ -442,9 +444,9 @@ for pid in nt_played:
     if pid not in entries and pid not in wiki_tm and pid in best.index and pid in cit:
         entries[int(pid)] = {"c": cit[pid], "name": names.get(pid, str(pid)), "intl": None, "modern": True, "tm": int(pid)}
 
-nts, nteams, nflags, nplayers, nimgs, nclub, ncal, nw, nintl, nspan, nland = {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
+nts, nteams, nflags, nplayers, nimgs, nclub, ncal, nintl, nspan, nland = {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
 lands, clubidx = {}, {}
-base_w, modern = {}, set()
+modern = set()
 for pid, e_ in entries.items():
     k = str(pid)
     if "tm" in e_:
@@ -454,7 +456,6 @@ for pid, e_ in entries.items():
         season, cname = int(b.season), club_names.get(b.club_id, "")
         ld = (LEAGUES[comp][1], LEAGUES[comp][2]) if comp else None
         e_["name"] = names.get(pid, e_["name"])
-        base_w[k] = TIER_W.get(comp, 1)
         if (int(b.club_id), int(b.season)) in cal_cs:
             ncal[k] = 1
     else:
@@ -475,19 +476,8 @@ for pid, e_ in entries.items():
 # 선수가 11명 미만인 나라는 뺌. 11명을 채울 수 있는 포메이션이 하나라도 있는지는 게임에서 확인
 for country in [c for c, ss in nts.items() if sum(len(v) for v in ss.values()) < 11 or c not in NATIONS]:
     del nts[country]
-# 후보 가중치: 상위 리그 가중치 × (2013년 이후 선수가 전체의 MODERN_SHARE 쯤 나오도록 하는 배수)
-MODERN_SHARE = 0.7
-for country, ss in nts.items():
+for country in nts:
     nteams[country], nflags[country] = NATIONS[country]
-    ks = [str(r[0]) for rows in ss.values() for r in rows]
-    wm = sum(base_w.get(k, 1) for k in ks if k in modern)
-    nh = sum(k not in modern for k in ks)
-    mul = max(1, MODERN_SHARE / (1 - MODERN_SHARE) * nh / wm) if wm else 1
-    for k in ks:
-        if k in modern:
-            w = round(base_w.get(k, 1) * mul, 1)
-            if w != 1:
-                nw[k] = w
 keep = {str(r[0]) for ss in nts.values() for rows in ss.values() for r in rows}
 
 
@@ -498,7 +488,7 @@ def kp(d):
 with open(os.path.join(OUT, "nations.json"), "w", encoding="utf-8") as f:
     json.dump({"teams": nteams, "flags": nflags, "confed": {c: CONFED[c] for c in nts if c in CONFED},
                "clubs": list(clubidx), "club": kp(nclub), "lands": list(lands), "clubIn": kp(nland), "span": kp(nspan),
-               "cal": kp(ncal), "w": kp(nw), "intl": kp(nintl), "players": kp(nplayers), "img": kp(nimgs), "ts": nts},
+               "cal": kp(ncal), "intl": kp(nintl), "players": kp(nplayers), "img": kp(nimgs), "ts": nts},
               f, ensure_ascii=False, separators=(",", ":"))
 print(f"nations: {len(nts)} countries, {len(keep)} players, modern {len(modern & keep)}, with land {len(kp(nland))}, caps known {len(kp(nintl))}")
 print("unknown lands:", pd.Series(unknown_land).value_counts().head(60).to_dict())

@@ -1,7 +1,7 @@
 // 서버2 (원클럽): 팀은 처음 한 번만 랜덤, 이후 라운드마다 그 팀의 시즌만 랜덤
 import { acceptMask, formationById, FORMATIONS } from './positions.js';
 import { makePick, openSlots, pickLeagueTeam, squadOf, usedPids } from './draft.js';
-import { MODERN, MODERN_SHARE, randSeason, seasonLabel } from './data.js';
+import { MODERN, seasonLabel } from './data.js';
 
 const rand = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
@@ -145,7 +145,7 @@ export function rollClubSeason(league, club, formation, picks) {
     squadOf(league, { teamId: club.teamId, season }).some((p) => feasibleSlots(p, formation, picks, pool).length),
   );
   if (!seasons.length) return null;
-  const season = randSeason(seasons);
+  const season = Number(rand(seasons));
   return { ...club, season, seasonLabel: seasonLabel(season, club.calendar) };
 }
 
@@ -229,32 +229,12 @@ const shuffle = (a) => {
   return b;
 };
 
-// 2013년 이후 그 클럽에서 뛴 적이 없는 선수
-const isOld = (league, teamId, p) => {
-  if (p.season >= MODERN) return false;
-  const h = (league.h?.[teamId] || []).find((r) => r[0] === p.pid);
-  return !!h && h[5][h[5].length - 1] < MODERN;
-};
-
 // 빈 자리마다 서로 다른 선수를 랜덤으로 배정 (남은 자리를 모두 채우는 조합만)
 // 반환: { slotId: pick } 또는 null
 export function rollLegendCandidates(league, club, formation, picks) {
   const players = legendPlayers(league, club.teamId);
   const used = usedPids(picks);
-  // 데이터에 가중치(w)가 있으면(국가대표: 상위 리그 선수) 가중치 랜덤 순서 → 앞에 올수록 후보로 뽑히기 쉬움
-  //   클럽 역대 선수(h)는 최근(2013년 이후) 선수가 MODERN_SHARE 쯤 나오도록
-  let w = league.w || {};
-  if (league.h) {
-    const all = [...players.values()];
-    const recent = all.filter((p) => !isOld(league, club.teamId, p));
-    const k = recent.length ? Math.max(1, ((MODERN_SHARE / (1 - MODERN_SHARE)) * (all.length - recent.length)) / recent.length) : 1;
-    w = Object.fromEntries(recent.map((p) => [p.pid, k]));
-  }
-  const cand = [...players.values()]
-    .filter((p) => !used.has(p.pid))
-    .map((p) => [p, Math.random() ** (1 / (w[p.pid] || 1))])
-    .sort((a, b) => b[1] - a[1])
-    .map(([p]) => p);
+  const cand = shuffle([...players.values()].filter((p) => !used.has(p.pid))); // 모든 선수가 같은 확률
   const open = shuffle(openSlots(formation, picks));
   const masks = open.map((s) => acceptMask(s.pos));
   const owner = new Array(cand.length).fill(-1); // 선수 → 자리
