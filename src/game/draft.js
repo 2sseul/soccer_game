@@ -25,10 +25,13 @@ export function validTeamSeasons(league, formation, picks) {
 
 // 리그 랜덤(같은 확률). 팀이 몇 개뿐인 리그들(meta.group 이 같은 리그)은 하나로 묶어서 뽑고, 그 안에서는 팀마다 같은 확률
 // leagues: [{ meta, teams: [teamId] , ... }] → { league, teamId }
-export function pickLeagueTeam(leagues) {
+// weight(teamId): 그 팀이 다른 팀보다 몇 배 자주 나올지 (기본 1)
+export function pickLeagueTeam(leagues, weight = () => 1) {
   const groups = {};
   for (const l of leagues) for (const teamId of l.teams) (groups[l.meta.group || l.meta.id] ??= []).push({ league: l, teamId });
-  return rand(rand(Object.values(groups)));
+  const all = Object.values(groups).flatMap((g) => g.map((x) => ({ ...x, w: weight(x.teamId) / g.length })));
+  let r = Math.random() * all.reduce((a, x) => a + x.w, 0);
+  return all.find((x) => (r -= x.w) < 0) || all[all.length - 1];
 }
 
 // 리그 랜덤(pickLeagueTeam) → 그 리그의 팀 랜덤 → 그 팀의 (유효한) 시즌 랜덤

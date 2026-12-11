@@ -91,7 +91,16 @@ for q in todo:
 print(f"players: {len(players)}", flush=True)
 
 # 4) 클럽 문서 → 나라
-titles = sorted({c[2] for p in players for c in p["clubs"] if c[2]})
+#    게임 카드에 나올 수 있는 팀만: 2000년 이후 팀 중 가장 많이 뛴 팀과 지금 팀 (전부 받으면 너무 오래 걸림)
+titles = set()
+for p in players:
+    cl = [c for c in p["clubs"] if c[2] and (c[1] is None or c[1] > 2000)]
+    if cl:
+        titles.add(max(cl, key=lambda c: c[4] or 0)[2])
+        now = [c for c in cl if c[1] is None and c[0] >= 2015]
+        if now:
+            titles.add(max(now, key=lambda c: c[4] or 0)[2])
+titles = sorted(titles)
 clubq = cached("clubq")  # 문서 제목 → QID
 for part in chunks([t for t in titles if t not in clubq], 50):
     d = call(WP, {"action": "query", "format": "json", "formatversion": 2, "prop": "pageprops",

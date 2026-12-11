@@ -8,6 +8,14 @@ const rand = (arr) => arr[Math.floor(Math.random() * arr.length)];
 // 뽑아 둔 클럽이 지금 데이터에 있는지 (리그·팀 구성이 바뀌면 예전에 뽑은 클럽이 없을 수 있음)
 export const clubExists = (all, club) => all.some((l) => l.meta.id === club.league && l.data.ts[club.teamId]);
 
+// 챔피언스리그(옛 유러피언컵 포함) 우승 경험이 있는 클럽: 서버3에서 CHAMP_W 배 더 자주 나옴
+const CHAMP_W = 3;
+const CHAMPIONS = new Set([
+  '418', '131', '5', '46', '506', '27', '16', '41', // 레알, 바르사, 밀란, 인터, 유벤투스, 뮌헨, 도르트문트, 함부르크
+  '31', '985', '631', '281', '703', '405', // 리버풀, 맨유, 첼시, 맨시티, 노팅엄, 빌라
+  '610', '234', '383', '294', '720', '371', '244', '583', // 아약스, 페예노르트, PSV, 벤피카, 포르투, 셀틱, 마르세유, PSG
+]);
+
 export const clubKey = (c) => `${c.league}:${c.teamId}`;
 
 // 그 클럽에서 뛴 모든 선수: pid → 모든 시즌 포지션 합집합
@@ -111,7 +119,7 @@ export function rollClub(all, formation, excludedKeys, legend = false, quota = n
     }))
     .filter((l) => l.teams.length);
   if (!leagues.length) return null;
-  const picked = pickLeagueTeam(leagues);
+  const picked = pickLeagueTeam(leagues, legend ? (tid) => (CHAMPIONS.has(tid) ? CHAMP_W : 1) : undefined);
   const { meta, data, teams } = picked.league;
   let { teamId } = picked;
   if (quota && data.confed) {

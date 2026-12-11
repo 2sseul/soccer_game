@@ -433,7 +433,7 @@ for p, country, ln in picked:
         if not mk:
             continue
         # 카드에 보여줄 팀: 가장 많이 뛴 팀 (아직 뛰는 선수면 지금 팀)
-        i_ = max(range(len(cl)), key=lambda k: ((cl[k][1] is None and cl[k][0] >= 2015), cl[k][4] or 0))
+        i_ = max(range(len(cl)), key=lambda k: (ends[k] > FIRST_SEASON, (cl[k][1] is None and cl[k][0] >= 2015), cl[k][4] or 0))
         main = cl[i_]
         e_.update(ovr=int(np.clip(round(world_ovr(world_x(p, (ln or [0, 0])[0] or 0, (ln or [0, 0])[1]))), 45, 92)), mask=mk,
                   apps=sum(c[4] or 0 for c in cl), goals=sum(c[5] or 0 for c in cl), season=main[0],
