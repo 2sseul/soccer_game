@@ -521,7 +521,7 @@ function SquadList({ league, roll, formation, picks, onSelect, selectedPid, hide
                   <div className="pr-meta">
                     <PosChips mask={p.mask} highlight={om} />
                     <span className="pr-stats">
-                      {p.apps}경기 · {p.goals}골 · {p.assists}도움
+                      {p.assists === null ? `이 팀 통산 ${p.apps}경기 · ${p.goals}골` : `${p.apps}경기 · ${p.goals}골 · ${p.assists}도움`}
                     </span>
                   </div>
                   {disabled && <div className="pr-why">{p.dup ? '이미 우리 팀에 있는 선수' : p.any ? '넣으면 남은 자리를 다 채울 수 없어요' : '남은 자리에 못 들어가요'}</div>}
@@ -783,13 +783,13 @@ function LegendRound({ state, update, go, setDraft, server }) {
                               <br />
                             </>
                           ) : (
-                            <>최고 시즌 {p.seasonLabel} · </>
+                            <>{p.span ? '' : '최고 시즌 '}{p.seasonLabel} · </>
                           )}
                           {p.intl !== undefined
                             ? p.intl
                               ? `A매치 ${p.intl[0]}경기 ${p.intl[1]}골`
                               : 'A매치 기록 없음'
-                            : `클럽 통산 ${p.apps}경기 ${p.goals}골 ${p.assists}도움`}
+                            : `클럽 통산 ${p.apps}경기 ${p.goals}골${p.assists === null ? '' : ` ${p.assists}도움`}`}
                         </span>
                       </div>
                     </div>

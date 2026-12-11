@@ -1,5 +1,5 @@
 import { acceptMask, formationById, FORMATIONS } from './positions.js';
-import { seasonLabel } from './data.js';
+import { randSeason, seasonLabel } from './data.js';
 
 const rand = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
@@ -40,7 +40,7 @@ export function rollTeamSeason(all, formation, picks) {
     .filter((l) => l.teams.length);
   if (!leagues.length) return null;
   const { league: { meta, data: league, valid }, teamId } = pickLeagueTeam(leagues);
-  const season = Number(rand(valid[teamId]));
+  const season = randSeason(valid[teamId]);
   return {
     league: meta.id,
     leagueName: meta.name,

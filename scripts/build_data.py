@@ -13,13 +13,15 @@ Transfermarkt 데이터셋(dcaribou/transfermarkt-datasets, CC0) → 게임용 J
 """
 import json
 import os
+import re
 import sys
 
 import numpy as np
 import pandas as pd
 
 sys.path.insert(0, os.path.dirname(__file__))
-from nations_ko import ALIASES, CONFED, NATIONS  # noqa: E402
+import history as H  # noqa: E402
+from nations_ko import ALIASES, CONFED, LANDS, NATIONS  # noqa: E402
 
 RAW, OUT = sys.argv[1], sys.argv[2]
 
@@ -118,6 +120,7 @@ clubs = rd("clubs", ["club_id", "name"])
 # 선수 사진: Transfermarkt CDN 주소 (게임에서 화면에 보일 때 불러옴). 기본 실루엣은 제외
 IMG_PREFIX = "https://img.a.transfermarkt.technology/portrait/header/"
 _pinfo = rd("players", ["player_id", "image_url", "country_of_citizenship"])
+_tmpos = rd("players", ["player_id", "sub_position"])
 _pimg = _pinfo[["player_id", "image_url"]].dropna()
 _pimg = _pimg[~_pimg.image_url.str.contains("default")]
 images = {int(pid): (u[len(IMG_PREFIX):] if u.startswith(IMG_PREFIX) else u)
@@ -211,6 +214,49 @@ for fn in os.listdir(os.path.join(OUT, "leagues")):  # 비활성 리그 파일 �
     if fn.endswith(".json") and fn[:-5] not in ENABLED:
         os.remove(os.path.join(OUT, "leagues", fn))
 club_names = clubs.set_index("club_id").name
+
+# 6-1) 역대 선수 (scripts/fetch_club_legends.py): 2013년 이전 시즌과 옛날 선수
+MIN_APPS = 10   # 그 팀에서 통산 이 경기 수 이하로 뛴 선수는 안 나옴 (데이터의 모든 대회 출전, 위키백과 리그 출전 중 큰 값)
+legends = json.load(open(os.path.join(RAW, "wiki_legends.json")))
+tot_club = stats[stats.season >= 2013].groupby(["club_id", "player_id"])[["apps", "goals"]].sum()
+tot_club = {(int(c), int(p)): (int(a_), int(g_)) for (c, p), (a_, g_) in zip(tot_club.index, tot_club.values)}
+best_club = {(int(c), int(p)): int(o) for (c, p), o in ps.groupby(["club_id", "player_id"]).ovr.max().items()}
+club_avg = ps[ps.apps > MIN_APPS].groupby("club_id").ovr.mean().to_dict()
+# 데이터에 있는 선수와 같은 사람인지: Transfermarkt ID, 없으면 같은 팀·같은 이름
+name_at = {(c, H.norm(names.get(p, ""))): p for (c, p) in best_club}
+caps_of = {}   # (club, pid) → (리그 출전, 골)
+hist = {}      # club → [(pid, 이름, 포지션 마스크, [(시작, 끝)], 출전, 골, A매치)]
+for L in legends:
+    natcaps = max([x[1] or 0 for x in H.senior(L["nat"])], default=0)
+    for t, spells in L["spells"].items():
+        t = int(t)
+        pid = L["tm"] or 10**9 + int(L["q"][1:])
+        if not L["tm"]:
+            pid = name_at.get((t, H.norm(L["name"])), pid) if any((e or 2026) >= 2012 for _, e, *_ in spells) else pid
+        if (t, pid) in caps_of:  # 이름만 같은 다른 사람
+            continue
+        ap, go = sum(s[2] or 0 for s in spells), sum(s[3] or 0 for s in spells)
+        caps_of[(t, pid)] = (ap, go)
+        rng = [H.seasons_of(s, H.spell_end(s, e, L["born"])) for s, e, *_ in spells]
+        hist.setdefault(t, []).append((pid, L["name"], H.pos_mask(L["pos"]), rng, ap, go, natcaps))
+
+
+def club_total(cid, pid):
+    a_, g_ = tot_club.get((cid, pid), (0, 0))
+    b_, c_ = caps_of.get((cid, pid), (0, 0))
+    return max(a_, b_), max(g_, c_)
+
+
+# 옛날 선수 OVR(시장가치 없음): 데이터에 있는 선수들로 (A매치 수, 그 팀 출전·골, 팀 수준) → OVR 회귀
+def leg_x(cid, mask, ap, go, natcaps):
+    gk, df, at = mask & 1, bool(mask & 0b1110), bool(mask & 0b111000000000)
+    return [np.log1p(natcaps), np.log1p(ap), min(go / (ap + 20), 0.45) if at else 0, min(go / (ap + 20), 0.3) if not at and not gk else 0,
+            club_avg.get(cid, 65), int(bool(gk)), int(df and not at), int(at)]
+
+
+_tr = [(leg_x(c, mk, ap, go, nc), best_club[(c, pid)]) for c, rows in hist.items()
+       for pid, _, mk, _, ap, go, nc in rows if (c, pid) in best_club and ap > MIN_APPS]
+leg_ovr = H.fit([x for x, _ in _tr], [y for _, y in _tr])
 league_index = []
 for lid in ENABLED:
     kname, country, flag = LEAGUES[lid]
@@ -225,6 +271,7 @@ for lid in ENABLED:
         continue
     ts, teams, players, imgs, cm = {}, {}, {}, {}, {}
     for (cid, season), grp in sub.groupby(["club_id", "season"]):
+        grp = grp[[club_total(int(cid), int(p))[0] > MIN_APPS for p in grp.player_id]]
         has_gk = (grp["mask"] & 1).any()
         if len(grp) < 11 or not has_gk:  # 데이터가 부실한 팀-시즌 제외
             continue
@@ -239,96 +286,222 @@ for lid in ENABLED:
         teams[str(int(cid))] = club_names.get(cid, str(cid))
     if not ts:
         continue
+    # 역대 선수: h[팀] = [[pid, ovr, 포지션, 출전, 골, [시작, 끝, 시작, 끝…]], …] (프론트에서 시즌별로 펼침)
+    h = {}
+    for cid in teams:
+        for pid, name, mk, rng, *_rest in hist.get(int(cid), []):
+            ap, go = club_total(int(cid), pid)
+            dmask = club_mask.get((int(cid), pid))
+            mk = dmask or mk
+            if ap <= MIN_APPS or not mk:
+                continue
+            o = best_club.get((int(cid), pid))
+            if o is None:
+                o = int(np.clip(round(leg_ovr(leg_x(int(cid), mk, _rest[0], _rest[1], _rest[2]))), 55, 93))
+            h.setdefault(cid, []).append([pid, o, mk, ap, go, [y for r in sorted(rng) for y in r]])
+            players.setdefault(str(pid), name)
+            if pid in images:
+                imgs[str(pid)] = images[pid]
     seasons = sorted({int(s) for t in ts.values() for s in t})
     with open(os.path.join(OUT, "leagues", f"{lid}.json"), "w", encoding="utf-8") as f:
-        json.dump({"teams": teams, "players": players, "img": imgs, "ts": ts, "cm": cm}, f, ensure_ascii=False, separators=(",", ":"))
+        json.dump({"teams": teams, "players": players, "img": imgs, "ts": ts, "cm": cm, "h": h}, f, ensure_ascii=False, separators=(",", ":"))
     league_index.append({"id": lid, "name": kname, "country": country, "flag": flag,
                          "teams": len(ts), "seasons": [seasons[0], seasons[-1]], "calendar": lid in CALENDAR,
                          **({"group": "etc"} if lid in PICKED else {})})
-    print(f"{lid:5} {kname:16} teams={len(ts):3} seasons={seasons[0]}-{seasons[-1]}")
+    print(f"{lid:5} {kname:16} teams={len(ts):3} legends={sum(map(len, h.values()))} seasons={seasons[0]}-{seasons[-1]}")
 
 with open(os.path.join(OUT, "leagues.json"), "w", encoding="utf-8") as f:
     json.dump(league_index, f, ensure_ascii=False, indent=1)
 
-# 7) 국가대표(서버4): 31개 리그 전체 선수를 국적으로 묶음. 선수당 한 줄
-#    [pid, 최고 OVR, 경력 주 포지션, 클럽 통산 출전, 골, 도움] 을 최고 시즌 키 아래에 둠
-#    → 프론트의 서버3(올타임) 로직을 그대로 씀 (팀 = 나라)
+# 7) 국가대표(서버4): 성인 A매치 경력이 있는 역대 선수를 나라로 묶음. 선수당 한 줄
+#    [pid, 최고 OVR, 주 포지션, 클럽 통산 출전, 골, 도움] 을 시즌 키 아래에 둠 → 프론트의 서버3(올타임) 로직을 그대로 씀 (팀 = 나라)
+#    1) 리그 데이터(31개 리그, 2013~)의 선수  2) 위키백과의 전 세계·역대 선수 (scripts/fetch_world_players.py)
 allm = membership[["club_id", "season"]].drop_duplicates()
-# 단일 연도 시즌 리그(K리그 등)에서 뛴 클럽-시즌: 시즌 표기를 "2025" 처럼
 cal_cs = set(map(tuple, membership[membership.competition_id.isin(CALENDAR)][["club_id", "season"]].values.tolist()))
+cs_league = {(int(c), int(se)): comp for comp, se, c in membership[["competition_id", "season", "club_id"]].values}
 cp = ps.merge(allm, on=["club_id", "season"])
 cp = cp[cp.player_id.isin(career_mask.index)]
-cit = _pinfo.set_index("player_id").country_of_citizenship.dropna().map(lambda c: ALIASES.get(c, c))
-cp = cp[cp.player_id.isin(cit.index)]
-# 성인 A대표 경력이 있는 선수만 (연령별 대표만 뛴 선수는 제외)
-#   1) 영어 위키백과 "<나라> men's international footballers" 분류 (scripts/fetch_internationals.py)
-#      → 나라도 이걸로 정함 (실제로 뛴 대표팀. 두 나라 이상이면 국적과 같은 쪽)
-#   2) 2024~26 성인 대표팀 대회(월드컵·아시안컵 등) 출전 명단 → 나라는 국적
-#   Transfermarkt 의 A매치 수(international_caps)는 연령별 대표 경기 수가 섞여 있어서 쓰지 않음
-_wi = pd.read_csv(os.path.join(RAW, "wiki_internationals.csv"))
-_wi = _wi.assign(country=_wi.country.map(lambda c: ALIASES.get(c, c)))
-nt_country = {}
-for pid, grp in _wi.groupby("tm_id"):
-    cs = list(grp.country)
-    nt_country[int(pid)] = cit.get(pid) if cit.get(pid) in cs else sorted(cs)[0]
-_ntg = set(rd("games", ["game_id", "competition_id"]).query("competition_id in @NT_COMPS").game_id)
-_ntl = rd("game_lineups", ["game_id", "player_id"])
-for pid in set(_ntl[_ntl.game_id.isin(_ntg)].player_id):
-    if int(pid) not in nt_country and pid in cit.index:
-        nt_country[int(pid)] = cit[pid]
-cit = pd.Series(nt_country)
-cp = cp[cp.player_id.isin(cit.index)]
 best = cp.sort_values(["ovr", "season"], ascending=[False, False]).drop_duplicates("player_id").set_index("player_id")
 tot = cp.groupby("player_id")[["apps", "goals", "assists"]].sum()
-nts, nteams, nflags, nplayers, nimgs, nbest, ncal, nw = {}, {}, {}, {}, {}, {}, {}, {}
-# 상위 리그 가중치: 최고 시즌을 보낸 리그 기준으로 후보에 더 자주 나옴 (5대 리그 4배, 그다음 4개 리그 2배)
+cit = _pinfo.set_index("player_id").country_of_citizenship.dropna().map(lambda c: ALIASES.get(c, c)).to_dict()
+world = json.load(open(os.path.join(RAW, "wiki_world.json")))
+wclubs = world["clubs"]   # 문서 제목 → [나라, 리그]
+# 다른 표기·옛 이름까지 맞춰 보기 위한 나라 이름들
+WIKI_NAME = {"Korea, South": "South Korea", "Korea, North": "North Korea", "Türkiye": "Turkey", "Cote d'Ivoire": "Ivory Coast",
+             "Ireland": "Republic of Ireland", "Bosnia-Herzegovina": "Bosnia and Herzegovina", "Curacao": "Curaçao",
+             "Hongkong": "Hong Kong", "The Gambia": "Gambia", "Macao": "Macau", "Southern Sudan": "South Sudan",
+             "Brunei Darussalam": "Brunei"}
+
+
+def nat_line(p, country):
+    """이 나라 A대표 줄 [출전|None, 골] (없으면 None)"""
+    w = WIKI_NAME.get(country, country).lower()
+    rows = [x for x in H.senior(p["nat"]) if w in x[0].lower()]
+    if country == "Germany":
+        rows = [x for x in rows if "east germany" not in x[0].lower()]
+    if not rows:
+        return None
+    r = max(rows, key=lambda x: x[1] or 0)
+    return [r[1], r[2] or 0]
+
+
+def pick_country(p):
+    """실제로 뛴 A대표팀 나라와 [출전, 골]. A매치 출전이 0 이면 None"""
+    cand = []
+    for c in p["country"]:
+        c = ALIASES.get(c, c)
+        ln = nat_line(p, c)
+        if ln and ln[0] == 0:
+            continue
+        cand.append((c, ln))
+    if not cand:
+        return None
+    return max(cand, key=lambda x: ((x[1] or [0])[0] or 0, cit.get(p["tm"]) == x[0], x[0]))
+
+
+def land_of(title):
+    """클럽 → 리그가 속한 나라 (한글 표기)"""
+    v = wclubs.get(title)
+    if not v or not v[0]:
+        return None
+    c, lg_ = v
+    if c == "United Kingdom":
+        x = lg_ or ""
+        c = ("Scotland" if re.search("Scot|Highland|Lowland", x) else "Wales" if re.search("Cymru|Wales|Welsh", x)
+             else "Northern Ireland" if re.search("NIFL|Northern Ireland|Irish", x) else "England")
+    return LANDS.get(c) or NATIONS.get(ALIASES.get(c, c)) or unknown_land.append(c)
+
+
+unknown_land = []
+sub_pos = {int(p): TM_TO_POS.get(s_) for p, s_ in zip(_tmpos.player_id, _tmpos.sub_position)}
+# 클럽 수준: 데이터에 있는 선수들이 거쳐 간 클럽·그 나라의 평균 OVR (옛날·하위 리그 선수 OVR 추정용)
+_by = {}
+for p in world["players"]:
+    if p["tm"] in best.index:
+        for c in p["clubs"]:
+            if c[2]:
+                _by.setdefault(c[2], []).append(int(best.ovr[p["tm"]]))
+_land = {}
+for t_, v in _by.items():
+    if wclubs.get(t_):
+        _land.setdefault(wclubs[t_][0], []).extend(v)
+_all = float(best.ovr.mean())
+land_lv = {k: (sum(v) + _all * 5) / (len(v) + 5) for k, v in _land.items()}
+
+
+def club_lv(t_):
+    base = land_lv.get((wclubs.get(t_) or [None])[0], _all - 8)
+    v = _by.get(t_, [])
+    return (sum(v) + base * 4) / (len(v) + 4)
+
+
+def world_x(p, caps, goals):
+    cl = [(c[4] or 0, club_lv(c[2])) for c in p["clubs"] if c[2]] or [(0, _all - 8)]
+    top = max(v for _, v in cl)
+    wsum = sum(a_ + 5 for a_, _ in cl)
+    return [np.log1p(caps), goals / (caps + 10), top, sum((a_ + 5) * v for a_, v in cl) / wsum, np.log1p(sum(a_ for a_, _ in cl))]
+
+
+picked = [(p, *pc) for p in world["players"] for pc in [pick_country(p)] if pc]
+_tr = [(world_x(p, (ln or [0, 0])[0] or 0, (ln or [0, 0])[1]), int(best.ovr[p["tm"]])) for p, _, ln in picked if p["tm"] in best.index]
+world_ovr = H.fit([x for x, _ in _tr], [y for _, y in _tr])
+
+# 대표 대회(월드컵·네이션스컵 등)에 실제로 출전한 선수 (위키백과 문서가 없는 선수 보충)
+_ntg = set(rd("games", ["game_id", "competition_id"]).query("competition_id in @NT_COMPS").game_id)
+_ntl = rd("game_lineups", ["game_id", "player_id", "type"])
+nt_played = set(_ntl[_ntl.game_id.isin(_ntg) & (_ntl.type == "starting_lineup")].player_id)
+nt_played |= set(apps[apps.game_id.isin(_ntg) & (apps.minutes_played > 0)].player_id)
+
 TIER_W = {"GB1": 4, "ES1": 4, "L1": 4, "IT1": 4, "FR1": 4, "NL1": 2, "PO1": 2, "BE1": 2, "TR1": 2}
-cs_league = {(int(c), int(se)): comp for comp, se, c in membership[["competition_id", "season", "club_id"]].values}
-for pid, b in best.iterrows():
-    country = cit[pid]
-    t = tot.loc[pid]
-    row = [int(pid), int(b.ovr), int(career_mask[pid]), int(t.apps), int(t.goals), int(t.assists)]
-    nts.setdefault(country, {}).setdefault(str(int(b.season)), []).append(row)
-    nplayers[str(int(pid))] = names.get(pid, str(pid))
-    nbest[str(int(pid))] = club_names.get(b.club_id, "")
-    if (int(b.club_id), int(b.season)) in cal_cs:
-        ncal[str(int(pid))] = 1
-    w = TIER_W.get(cs_league.get((int(b.club_id), int(b.season))), 1)
-    if w != 1:
-        nw[str(int(pid))] = w
-    if int(pid) in images:
-        nimgs[str(int(pid))] = images[int(pid)]
-# 선수가 11명 미만인 나라는 뺌. 포지션별 인원 조건은 게임에서 포메이션마다 확인
-#   (포메이션의 어떤 포지션이든 그 포지션 선수가 MIN_PER_POS 명 미만이면 그 포메이션은 못 고름)
-MIN_PER_POS = 3
-for country in [c for c, ss in nts.items() if sum(len(v) for v in ss.values()) < 11]:
+entries = {}   # pid → dict
+for p, country, ln in picked:
+    tm_ = p["tm"]
+    pid = tm_ or 10**9 + int(p["q"][1:])
+    if pid in entries:
+        continue
+    cl = [c for c in p["clubs"] if c[3]]
+    if not cl:
+        continue
+    ends = [H.spell_end(c[0], c[1], p["born"]) for c in cl]
+    e_ = {"c": country, "name": p["name"], "intl": ln if ln and ln[0] else None, "modern": max(ends) >= 2014}
+    if tm_ in best.index:
+        e_["tm"] = tm_
+    else:
+        mk = (1 << POS.index(sub_pos[tm_])) if sub_pos.get(tm_) else H.pos_mask(p["pos"])
+        if not mk:
+            continue
+        # 카드에 보여줄 팀: 가장 많이 뛴 팀 (아직 뛰는 선수면 지금 팀)
+        i_ = max(range(len(cl)), key=lambda k: ((cl[k][1] is None and cl[k][0] >= 2015), cl[k][4] or 0))
+        main = cl[i_]
+        e_.update(ovr=int(np.clip(round(world_ovr(world_x(p, (ln or [0, 0])[0] or 0, (ln or [0, 0])[1]))), 45, 92)), mask=mk,
+                  apps=sum(c[4] or 0 for c in cl), goals=sum(c[5] or 0 for c in cl), season=main[0],
+                  club=main[3], land=land_of(main[2]), span=f"{main[0]}~{'' if main[1] is None and main[0] >= 2008 else ends[i_]}")
+    entries[pid] = e_
+wiki_tm = {p["tm"] for p in world["players"] if p["tm"]}
+for pid in nt_played:
+    if pid not in entries and pid not in wiki_tm and pid in best.index and pid in cit:
+        entries[int(pid)] = {"c": cit[pid], "name": names.get(pid, str(pid)), "intl": None, "modern": True, "tm": int(pid)}
+
+nts, nteams, nflags, nplayers, nimgs, nclub, ncal, nw, nintl, nspan, nland = {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
+lands, clubidx = {}, {}
+base_w, modern = {}, set()
+for pid, e_ in entries.items():
+    k = str(pid)
+    if "tm" in e_:
+        b, t = best.loc[pid], tot.loc[pid]
+        comp = cs_league.get((int(b.club_id), int(b.season)))
+        row = [pid, int(b.ovr), int(career_mask[pid]), int(t.apps), int(t.goals), int(t.assists)]
+        season, cname = int(b.season), club_names.get(b.club_id, "")
+        ld = (LEAGUES[comp][1], LEAGUES[comp][2]) if comp else None
+        e_["name"] = names.get(pid, e_["name"])
+        base_w[k] = TIER_W.get(comp, 1)
+        if (int(b.club_id), int(b.season)) in cal_cs:
+            ncal[k] = 1
+    else:
+        row = [pid, e_["ovr"], e_["mask"], e_["apps"], e_["goals"], 0]
+        season, cname, ld = e_["season"], e_["club"], e_["land"]
+        nspan[k] = e_["span"]
+    nts.setdefault(e_["c"], {}).setdefault(str(season), []).append(row)
+    nplayers[k] = e_["name"]
+    nclub[k] = clubidx.setdefault(cname, len(clubidx))
+    if ld:
+        nland[k] = lands.setdefault(f"{ld[1]} {ld[0]}".strip(), len(lands))
+    if e_["modern"]:
+        modern.add(k)
+    if e_["intl"]:
+        nintl[k] = e_["intl"]
+    if pid in images:
+        nimgs[k] = images[pid]
+# 선수가 11명 미만인 나라는 뺌. 11명을 채울 수 있는 포메이션이 하나라도 있는지는 게임에서 확인
+for country in [c for c, ss in nts.items() if sum(len(v) for v in ss.values()) < 11 or c not in NATIONS]:
     del nts[country]
-for country in nts:
-    kname, flag = NATIONS.get(country, (country, "🏳️"))
-    nteams[country], nflags[country] = kname, flag
+# 후보 가중치: 상위 리그 가중치 × (2013년 이후 선수가 전체의 MODERN_SHARE 쯤 나오도록 하는 배수)
+MODERN_SHARE = 0.7
+for country, ss in nts.items():
+    nteams[country], nflags[country] = NATIONS[country]
+    ks = [str(r[0]) for rows in ss.values() for r in rows]
+    wm = sum(base_w.get(k, 1) for k in ks if k in modern)
+    nh = sum(k not in modern for k in ks)
+    mul = max(1, MODERN_SHARE / (1 - MODERN_SHARE) * nh / wm) if wm else 1
+    for k in ks:
+        if k in modern:
+            w = round(base_w.get(k, 1) * mul, 1)
+            if w != 1:
+                nw[k] = w
 keep = {str(r[0]) for ss in nts.values() for rows in ss.values() for r in rows}
-# A매치 출전·골: Transfermarkt 값, 없으면(주로 은퇴 선수) 위키백과 infobox 의 A대표 줄 (fetch_intl_stats.py)
-# 도움은 공개 데이터에 없음
-nintl = {}
-_pl = rd("players", ["player_id", "international_caps", "international_goals"]).dropna(subset=["international_caps"])
-for pid, c, g in _pl.values:
-    if c > 0:
-        nintl[str(int(pid))] = [int(c), int(g or 0)]
-_ws = os.path.join(RAW, "wiki_intl_stats.csv")
-if os.path.exists(_ws):
-    for pid, c, g in pd.read_csv(_ws).values:
-        nintl.setdefault(str(int(pid)), [int(c), int(g)])
-print(f"nations: A-match stats for {sum(k in nintl for k in keep)}/{len(keep)} players")
+
+
+def kp(d):
+    return {k: v for k, v in d.items() if k in keep}
+
+
 with open(os.path.join(OUT, "nations.json"), "w", encoding="utf-8") as f:
-    json.dump({"minPerPos": MIN_PER_POS, "teams": nteams, "flags": nflags,
-               "confed": {c: CONFED[c] for c in nts if c in CONFED}, "club": {k: v for k, v in nbest.items() if k in keep},
-               "cal": {k: v for k, v in ncal.items() if k in keep},
-               "w": {k: v for k, v in nw.items() if k in keep},
-               "intl": {k: v for k, v in nintl.items() if k in keep},
-               "players": {k: v for k, v in nplayers.items() if k in keep},
-               "img": {k: v for k, v in nimgs.items() if k in keep}, "ts": nts},
+    json.dump({"teams": nteams, "flags": nflags, "confed": {c: CONFED[c] for c in nts if c in CONFED},
+               "clubs": list(clubidx), "club": kp(nclub), "lands": list(lands), "clubIn": kp(nland), "span": kp(nspan),
+               "cal": kp(ncal), "w": kp(nw), "intl": kp(nintl), "players": kp(nplayers), "img": kp(nimgs), "ts": nts},
               f, ensure_ascii=False, separators=(",", ":"))
-print(f"nations: {len(nts)} countries, {len(keep)} players, unmapped: {[c for c in nts if c not in NATIONS]}")
+print(f"nations: {len(nts)} countries, {len(keep)} players, modern {len(modern & keep)}, with land {len(kp(nland))}, caps known {len(kp(nintl))}")
+print("unknown lands:", pd.Series(unknown_land).value_counts().head(60).to_dict())
 
 # 검증용 샘플
 chk = ps.assign(name=ps.player_id.map(names))

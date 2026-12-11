@@ -1,7 +1,7 @@
 // 서버2 (원클럽): 팀은 처음 한 번만 랜덤, 이후 라운드마다 그 팀의 시즌만 랜덤
 import { acceptMask, formationById, FORMATIONS } from './positions.js';
 import { makePick, openSlots, pickLeagueTeam, squadOf, usedPids } from './draft.js';
-import { seasonLabel } from './data.js';
+import { MODERN, MODERN_SHARE, randSeason, seasonLabel } from './data.js';
 
 const rand = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
@@ -17,6 +17,7 @@ export function clubPool(league, teamId, legend = false) {
   for (const rows of Object.values(league.ts[teamId] || {})) {
     for (const [pid, , mask] of rows) pool.set(pid, (pool.get(pid) || 0) | mask);
   }
+  if (legend) for (const [pid, , mask] of league.h?.[teamId] || []) pool.set(pid, mask);
   const cm = legend && league.cm?.[teamId];
   if (cm) for (const pid of pool.keys()) if (cm[pid]) pool.set(pid, cm[pid]);
   return pool;
@@ -144,7 +145,7 @@ export function rollClubSeason(league, club, formation, picks) {
     squadOf(league, { teamId: club.teamId, season }).some((p) => feasibleSlots(p, formation, picks, pool).length),
   );
   if (!seasons.length) return null;
-  const season = Number(rand(seasons));
+  const season = randSeason(seasons);
   return { ...club, season, seasonLabel: seasonLabel(season, club.calendar) };
 }
 
@@ -181,13 +182,15 @@ export function legendPlayers(league, teamId) {
   const cm = league.cm?.[teamId] || {};
   for (const [season, rows] of Object.entries(league.ts[teamId] || {})) {
     for (const [pid, ovr, mask, apps, goals, assists] of rows) {
+      if (assists === null) continue; // 펼친 역대 선수 행은 아래에서 한 번에
       const cur = out.get(pid);
       if (!cur) {
         out.set(pid, {
           pid, name: league.players[pid] || String(pid), img: league.img?.[pid] || null,
           ovr, mask, apps, goals, assists, season: Number(season),
-          club: league.club?.[pid] || null, // 국가대표: 최고 시즌의 소속 클럽
+          club: (league.clubs ? league.clubs[league.club?.[pid]] : league.club?.[pid]) || null, // 국가대표: 최고 시즌의 소속 클럽
           land: league.lands?.[league.clubIn?.[pid]] || null, // 국가대표: 그 클럽 리그의 나라 ("🇪🇸 스페인")
+          span: league.span?.[pid] || null, // 옛날 선수: 그 팀에서 뛴 기간 ("1999~2007")
           ...(league.intl ? { intl: league.intl[pid] || null } : {}), // 국가대표: [A매치 출전, 골]
         });
         continue;
@@ -202,6 +205,17 @@ export function legendPlayers(league, teamId) {
       }
     }
   }
+  // 역대 선수: 그 클럽 통산 기록과 뛴 기간
+  for (const [pid, ovr, mask, apps, goals, yrs] of league.h?.[teamId] || []) {
+    const cur = out.get(pid);
+    const end = yrs[yrs.length - 1] + 1;
+    const p = {
+      pid, name: league.players[pid] || String(pid), img: league.img?.[pid] || null, ovr, mask, apps, goals, assists: null,
+      season: yrs[0], club: null, land: null, span: `${yrs[0]}~${end > 2025 ? '' : end}`,
+    };
+    if (!cur) out.set(pid, p);
+    else if (yrs[0] < MODERN || apps > cur.apps) Object.assign(cur, { apps, goals, assists: null });
+  }
   for (const p of out.values()) if (cm[p.pid]) p.mask = cm[p.pid];
   return out;
 }
@@ -215,13 +229,27 @@ const shuffle = (a) => {
   return b;
 };
 
+// 2013년 이후 그 클럽에서 뛴 적이 없는 선수
+const isOld = (league, teamId, p) => {
+  if (p.season >= MODERN) return false;
+  const h = (league.h?.[teamId] || []).find((r) => r[0] === p.pid);
+  return !!h && h[5][h[5].length - 1] < MODERN;
+};
+
 // 빈 자리마다 서로 다른 선수를 랜덤으로 배정 (남은 자리를 모두 채우는 조합만)
 // 반환: { slotId: pick } 또는 null
 export function rollLegendCandidates(league, club, formation, picks) {
   const players = legendPlayers(league, club.teamId);
   const used = usedPids(picks);
   // 데이터에 가중치(w)가 있으면(국가대표: 상위 리그 선수) 가중치 랜덤 순서 → 앞에 올수록 후보로 뽑히기 쉬움
-  const w = league.w || {};
+  //   클럽 역대 선수(h)는 최근(2013년 이후) 선수가 MODERN_SHARE 쯤 나오도록
+  let w = league.w || {};
+  if (league.h) {
+    const all = [...players.values()];
+    const recent = all.filter((p) => !isOld(league, club.teamId, p));
+    const k = recent.length ? Math.max(1, ((MODERN_SHARE / (1 - MODERN_SHARE)) * (all.length - recent.length)) / recent.length) : 1;
+    w = Object.fromEntries(recent.map((p) => [p.pid, k]));
+  }
   const cand = [...players.values()]
     .filter((p) => !used.has(p.pid))
     .map((p) => [p, Math.random() ** (1 / (w[p.pid] || 1))])
@@ -251,7 +279,7 @@ export function rollLegendCandidates(league, club, formation, picks) {
       ...club,
       teamName: p.club || club.teamName,
       season: p.season,
-      seasonLabel: seasonLabel(p.season, club.calendar || !!league.cal?.[p.pid]),
+      seasonLabel: p.span || seasonLabel(p.season, club.calendar || !!league.cal?.[p.pid]),
     });
   });
   return out;

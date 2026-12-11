@@ -7,12 +7,43 @@ export function loadLeagues() {
   return leaguesPromise;
 }
 
+// 역대 선수(h)를 시즌별로 펼쳐서 ts 에 합침. 데이터가 있는 시즌(2013~)은 그대로 둠
+//   h[팀] = [[pid, ovr, 포지션, 통산 출전, 통산 골, [시작, 끝, …]], …] → 행의 도움 자리는 null(= 통산 기록)
+export const MODERN = 2013; // 이 시즌부터가 '최근' (더 자주 나옴)
+export const MODERN_SHARE = 0.7; // 최근 시즌·선수가 나오는 비율
+function expandHistory(data) {
+  for (const [tid, rows] of Object.entries(data.h || {})) {
+    const ts = (data.ts[tid] ??= {});
+    const extra = {};
+    for (const [pid, ovr, mask, apps, goals, yrs] of rows) {
+      for (let i = 0; i < yrs.length; i += 2) {
+        for (let s = yrs[i]; s <= Math.min(yrs[i + 1], 2025); s++) {
+          if (!ts[s]) ((extra[s] ??= new Map())).set(pid, [pid, ovr, mask, apps, goals, null]);
+        }
+      }
+    }
+    for (const [s, m] of Object.entries(extra)) {
+      const list = [...m.values()];
+      if (list.length >= 11 && list.some((r) => r[2] & 1)) ts[s] = list; // 11명 이상 + 골키퍼가 있는 시즌만
+    }
+  }
+  return data;
+}
+
+// 시즌 랜덤: 최근 시즌이 MODERN_SHARE 만큼 나오도록
+export function randSeason(seasons) {
+  const recent = seasons.filter((s) => Number(s) >= MODERN);
+  const old = seasons.filter((s) => Number(s) < MODERN);
+  const from = !old.length || (recent.length && Math.random() < MODERN_SHARE) ? recent : old;
+  return Number(from[Math.floor(Math.random() * from.length)]);
+}
+
 export function loadLeague(id) {
   if (!cache.has(id)) {
     const p = fetch(url(`data/leagues/${id}.json`)).then((r) => {
       if (!r.ok) throw new Error(`리그 데이터를 불러오지 못했어요 (${id})`);
       return r.json();
-    });
+    }).then(expandHistory);
     p.catch(() => cache.delete(id));
     cache.set(id, p);
   }
@@ -82,6 +113,7 @@ export function seasonLabel(season, calendar) {
   const s = Number(season);
   if (calendar) return String(s + 1);
   const yy = (n) => String(n % 100).padStart(2, '0');
+  if (s < 2000) return `${s}/${yy(s + 1)}`; // 옛날 시즌은 네 자리 (1903 과 2003 이 헷갈리지 않게)
   return `${yy(s)}/${yy(s + 1)}`;
 }
 

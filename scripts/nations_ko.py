@@ -104,3 +104,23 @@ for _conf, _d in _MORE.items():
         NATIONS[_n] = _v
         CONFED[_n] = _conf
 ALIASES["Neukaledonien"] = "New Caledonia"
+
+# 클럽이 속한 나라(위키데이터 영어 이름) → 한글·국기. NATIONS 와 이름이 다른 것만
+LANDS = {
+    "South Korea": NATIONS["Korea, South"], "North Korea": NATIONS["Korea, North"], "Turkey": NATIONS["Türkiye"], "Turkiye": NATIONS["Türkiye"],
+    "People's Republic of China": NATIONS["China"], "Republic of Ireland": NATIONS["Ireland"], "Ivory Coast": NATIONS["Cote d'Ivoire"],
+    "Bosnia and Herzegovina": NATIONS["Bosnia-Herzegovina"], "Hong Kong": NATIONS["Hongkong"], "Macau": NATIONS["Macao"],
+    "Taiwan": NATIONS["Chinese Taipei"], "Curaçao": NATIONS["Curacao"], "State of Palestine": NATIONS["Palestine"],
+    "Kingdom of the Netherlands": NATIONS["Netherlands"], "Czechia": NATIONS["Czech Republic"], "Kingdom of Denmark": NATIONS["Denmark"],
+    "Democratic Republic of the Congo": NATIONS["DR Congo"], "Republic of the Congo": NATIONS["Congo"], "South Sudan": NATIONS["Southern Sudan"],
+    "Brunei": NATIONS["Brunei Darussalam"], "São Tomé and Príncipe": NATIONS["Sao Tome and Principe"], "East Timor": NATIONS["Timor-Leste"],
+    "Gambia": NATIONS["The Gambia"], "Cabo Verde": NATIONS["Cape Verde"], "Saint Lucia": NATIONS["St. Lucia"],
+    "Saint Kitts and Nevis": NATIONS["St. Kitts & Nevis"], "Saint Vincent and the Grenadines": NATIONS["St. Vincent & Grenadinen"],
+    "The Bahamas": NATIONS["Bahamas"], "United States Virgin Islands": NATIONS["US Virgin Islands"], "United States of America": NATIONS["United States"],
+    "Swaziland": NATIONS["Eswatini"], "French Polynesia": NATIONS["Tahiti"], "Monaco": ("프랑스", "🇫🇷"),
+    "Soviet Union": ("소련", ""), "Yugoslavia": ("유고슬라비아", ""), "Socialist Federal Republic of Yugoslavia": ("유고슬라비아", ""),
+    "German Democratic Republic": ("동독", ""), "East Germany": ("동독", ""), "Czechoslovakia": ("체코슬로바키아", ""),
+    "West Germany": NATIONS["Germany"], "Nazi Germany": NATIONS["Germany"], "German Reich": NATIONS["Germany"], "French Algeria": NATIONS["Algeria"],
+    "Réunion": ("레위니옹", "🇷🇪"), "French Guiana": ("프랑스령 기아나", "🇬🇫"), "Northern Cyprus": ("북키프로스", ""), "Zanzibar": NATIONS["Tanzania"],
+    "Jersey": ("저지섬", "🇯🇪"), "Guernsey": ("건지섬", "🇬🇬"), "Isle of Man": ("맨섬", "🇮🇲"), "Kiribati": ("키리바시", "🇰🇮"),
+}

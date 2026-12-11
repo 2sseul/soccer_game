@@ -103,10 +103,16 @@ npm run build      # dist/ 에 정적 파일 생성 → 아무 정적 호스팅�
 
 - 출처: [transfermarkt-datasets](https://github.com/dcaribou/transfermarkt-datasets) (CC0)
 - 범위: 2013/14 ~ 2025/26, 프리미어리그 전체 팀, 라리가·세리에 A·분데스리가에서 챔피언스리그 본선에 한 번이라도 나간 팀, 그 외 유럽 명문 21팀. 팀 목록은 `scripts/build_data.py` 의 `ALL_TEAMS`·`UCL_EXTRA`·`PICKED`. (서버 4는 예외: 31개 리그 전체)
-- **OVR**: 그 시즌 시장가치를, 같은 시즌 상위 1% 가치(v99)와 비교한 로그 비율로 계산. 파라미터는 `scripts/build_data.py` 의 `OVR_*` 상수.
+- **역대 선수** (서버 1~3): 영어 위키백과 선수 정보 상자에서 2012/13 이전 시즌과 옛날 선수를 가져옴 (`scripts/fetch_club_legends.py` → `data-raw/wiki_legends.json`). 시즌별 명단은 그 팀에서 뛴 연도로 만들고, 기록은 그 팀 통산.
+  - 13/14 시즌 이후 선수가 70% 쯤 나옴 (`MODERN_SHARE`, `src/game/data.js`).
+  - 그 팀 통산 10경기 이하인 선수는 안 나옴 (`MIN_APPS`, `scripts/build_data.py`).
+  - 시장가치가 없는 옛날 선수의 OVR 은 A매치·출전·골·팀 수준으로 추정.
+- **OVR** (화면에는 안 보이고 경기 결과에만 반영): 그 시즌 시장가치를, 같은 시즌 상위 1% 가치(v99)와 비교한 로그 비율로 계산. 파라미터는 `scripts/build_data.py` 의 `OVR_*` 상수.
 - 갱신:
   ```bash
   npm run data:download   # data-raw/ 에 원본 CSV 다운로드 (~180MB)
+  python3 scripts/fetch_club_legends.py data-raw public/data   # 서버 1~3 역대 선수 (몇 시간)
+  python3 scripts/fetch_world_players.py data-raw              # 서버 4 전 세계·역대 대표 선수 (몇 시간)
   npm run data            # public/data/ 재생성
   ```
 
