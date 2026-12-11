@@ -63,9 +63,9 @@ npm run build      # dist/ 에 정적 파일 생성 → 아무 정적 호스팅�
 ### 서버 4 · 국가대표
 - 서버 3과 같은 규칙인데 팀 대신 나라를 한 번 랜덤으로 뽑는다. 이미 만든 나라는 다시 안 나온다.
 - 선수 풀: 2000년 이후에 뛴, 성인 A매치 경력이 있는 전 세계 선수 (리그 상관없음).
-  - 영어 위키백과 "<나라> men's international footballers" 분류(`scripts/fetch_internationals.py`)의 선수를 정보 상자의 클럽 경력·A매치 기록과 합침 (`scripts/fetch_world_players.py` → `data-raw/wiki_world.json`). A매치 0경기로 확인된 선수는 뺌. 문서가 없는 선수는 2024~26 성인 대표 대회에 실제로 출전했으면 포함.
+  - 영어 위키백과 "<나라> men's international footballers" 분류(`scripts/fetch_internationals.py`)의 선수를 정보 상자의 클럽 경력·A매치 기록과 합침 (`scripts/fetch_world_players.py` → `data-raw/wiki_world.json`). A매치 10경기 이상(`MIN_CAPS`)만 나오고, 횟수를 모르는 선수는 뺌.
   - 나라는 실제로 뛴 대표팀 기준. FIFA 회원국과 일부 비회원 지역.
-- 포메이션 하나라도 11명을 채울 수 있으면 그 나라가 나온다 (208개국).
+- 포메이션 하나라도 11명을 채울 수 있으면 그 나라가 나온다 (195개국).
 - 후보 카드: 소속팀(리그 데이터가 있으면 최고 시즌 클럽, 없으면 지금 팀 또는 가장 많이 뛴 팀)과 그 리그의 나라, A매치 출전·골. A매치 도움은 공개 데이터가 없어서 표시 안 함.
 - 리그 데이터가 없는 선수의 OVR 은 A매치·골·뛴 클럽 수준으로 추정, 포지션은 위키백과 표기 기준.
 - 후보는 모든 선수가 같은 확률로 나옴.
@@ -118,6 +118,7 @@ npm run build      # dist/ 에 정적 파일 생성 → 아무 정적 호스팅�
   npm run data:download   # data-raw/ 에 원본 CSV 다운로드 (~180MB)
   python3 scripts/fetch_club_legends.py data-raw public/data   # 서버 1~3 역대 선수 (몇 시간)
   python3 scripts/fetch_world_players.py data-raw              # 서버 4 전 세계·역대 대표 선수 (몇 시간)
+  python3 scripts/fetch_missing_internationals.py data-raw     # 위키백과 분류에서 빠진 대표 선수 보충
   npm run data            # public/data/ 재생성
   ```
 

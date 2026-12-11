@@ -334,14 +334,20 @@ WIKI_NAME = {"Korea, South": "South Korea", "Korea, North": "North Korea", "Tür
              "Brunei Darussalam": "Brunei"}
 
 
-def nat_line(p, country):
+NAT_LOWER = {WIKI_NAME.get(c, c).lower() for c in NATIONS}
+
+
+def nat_line(p, country, strict=False):
     """이 나라 A대표 줄 [출전|None, 골] (없으면 None)"""
     w = WIKI_NAME.get(country, country).lower()
-    sr = H.senior(p["nat"])
+    sr = [[re.sub(r"(?i)^(congo dr|democratic republic of (the )?congo)\b", "DR Congo", x[0]), *x[1:]] for x in H.senior(p["nat"])]
     # 이름이 그 나라로 시작하는 줄 먼저 (Niger ↔ Nigeria, Guinea ↔ Equatorial Guinea 구분)
     rows = [x for x in sr if (x[0].lower() + " ").startswith(w + " ")] or [x for x in sr if w in x[0].lower()]
-    if country == "Germany":
+    if country == "Germany" and rows:
         rows = [x for x in rows if "east germany" not in x[0].lower()]
+    if not rows and len(p["country"]) == 1 and not strict:
+        # "Turkish national football team", "Congo DR …" 처럼 표기가 다른 경우: 다른 나라 이름으로 시작하지 않는 A대표 줄
+        rows = [x for x in sr if not any((x[0].lower() + " ").startswith(n + " ") for n in NAT_LOWER if n != w)]
     if not rows:
         return None
     r = max(rows, key=lambda x: x[1] or 0)
@@ -405,6 +411,14 @@ def world_x(p, caps, goals):
     return [np.log1p(caps), goals / (caps + 10), top, sum((a_ + 5) * v for a_, v in cl) / wsum, np.log1p(sum(a_ for a_, _ in cl))]
 
 
+# 위키백과 분류에서 빠진 대표 선수 보충 (scripts/fetch_missing_internationals.py): 정보 상자의 A대표 줄로 나라를 정함
+_xf = os.path.join(RAW, "wiki_extra.json")
+for p in json.load(open(_xf)) if os.path.exists(_xf) else []:
+    cs = [(ln[0] or 0, c) for c in NATIONS for ln in [nat_line({**p, "country": [c]}, c, strict=True)]
+          if ln and any((x[0].lower() + " ").startswith(WIKI_NAME.get(c, c).lower() + " ") for x in H.senior(p["nat"]))]
+    if cs:
+        world["players"].append({**p, "country": [max(cs)[1]]})
+
 picked = [(p, *pc) for p in world["players"] for pc in [pick_country(p)] if pc]
 _tr = [(world_x(p, (ln or [0, 0])[0] or 0, (ln or [0, 0])[1]), int(best.ovr[p["tm"]])) for p, _, ln in picked if p["tm"] in best.index]
 world_ovr = H.fit([x for x, _ in _tr], [y for _, y in _tr])
@@ -449,7 +463,10 @@ for pid in nt_played:
 nts, nteams, nflags, nplayers, nimgs, nclub, ncal, nintl, nspan, nland = {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
 lands, clubidx = {}, {}
 modern = set()
+MIN_CAPS = 10   # A매치 출전이 이 수 이상인 선수만 (횟수를 모르는 선수도 뺌)
 for pid, e_ in entries.items():
+    if not e_["intl"] or e_["intl"][0] < MIN_CAPS:
+        continue
     k = str(pid)
     if "tm" in e_:
         b, t = best.loc[pid], tot.loc[pid]
